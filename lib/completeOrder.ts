@@ -1,4 +1,5 @@
 import { isUuid } from './ids';
+import { shopToday } from './shopDate';
 import { STATUS } from './orderStatus';
 import { getOrderTotals } from './orderTotals';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -62,8 +63,7 @@ export async function completeOrder(
   if (officialInvoiceNo && String(officialInvoiceNo).toUpperCase().startsWith('DEP-')) {
     officialInvoiceNo = String(officialInvoiceNo).replace(/^DEP-/i, 'INV-');
   } else if (!officialInvoiceNo || !String(officialInvoiceNo).toUpperCase().startsWith('INV-')) {
-    const d = new Date();
-    const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    const ymd = shopToday().replace(/-/g, '');
     const rand = Math.floor(1000 + Math.random() * 9000);
     officialInvoiceNo = `INV-${ymd}-${rand}`;
   }

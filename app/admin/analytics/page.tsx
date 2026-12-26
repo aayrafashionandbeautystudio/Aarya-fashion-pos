@@ -17,6 +17,7 @@ import {
 import { supabase } from "@/lib/supabaseClient";
 import { refreshOnFocus } from "@/lib/focusRefresh";
 import { BRAND_EN } from "@/lib/brand";
+import { shopToday } from "@/lib/shopDate";
 import { buildXlsx, type XlsxCell } from "@/lib/xlsx";
 import { summarizeCashflow, dedupeAdvance } from "@/lib/paymentSplit";
 import AppFooter from "@/app/components/AppFooter";
@@ -243,7 +244,7 @@ export default function AdminAnalyticsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `product-sales-${scope === "filtered" ? period : "all"}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.download = `product-sales-${scope === "filtered" ? period : "all"}-${shopToday()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };

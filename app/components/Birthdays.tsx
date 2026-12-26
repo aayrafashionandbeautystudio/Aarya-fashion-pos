@@ -16,6 +16,7 @@ import {
 } from '@/app/pos/birthdayActions';
 import { BRAND_EN, BRAND_PHONE_DISPLAY, BRAND_INSTAGRAM } from '@/lib/brand';
 import { whatsappUrl } from '@/lib/whatsapp';
+import { shopToday } from '@/lib/shopDate';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SHORT = MONTHS.map(m => m.slice(0, 3));
@@ -573,7 +574,7 @@ export default function Birthdays() {
               </div>
               <div>
                 <p className="mb-1.5 text-[9px] font-black uppercase tracking-wider text-black">Birthday</p>
-                <DateParts className={selectCls} max={new Date().toISOString().slice(0, 10)}
+                <DateParts className={selectCls} max={shopToday()}
                   value={modal.birthDate} onChange={(v: string) => setModal({ ...modal, birthDate: v })} />
               </div>
               {modalError && <p className="text-xs font-bold text-red-600">{modalError}</p>}
