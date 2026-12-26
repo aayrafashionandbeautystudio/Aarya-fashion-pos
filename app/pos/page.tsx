@@ -492,6 +492,7 @@ export default function POSBilling() {
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
 
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
+  const [, setProfileVersion] = useState(0);
   const [activeTab, setActiveTab] = useState<
     "billing" | "orders" | "analytics" | "inventory" | "expenses" | "advance" | "coupons" | "birthdays" | "outstanding_credits" | "store_settings"
   >("billing");
@@ -3537,7 +3538,7 @@ export default function POSBilling() {
           <section>
             <div className="w-28 h-28 rounded-3xl bg-shop border border-[#D4AF37]/30 overflow-hidden shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)]">
               <BrandImage
-                sources={["/logo.png", BRAND_LOGO]}
+                sources={[BRAND_LOGO, "/logo.png"]}
                 alt={`${BRAND_EN} logo`}
                 className="block w-full h-full object-cover"
                 fallback={<span className="flex h-full w-full items-center justify-center p-2 text-center font-serif text-xs font-bold leading-snug text-[#D4AF37]">{BRAND_EN}</span>}
@@ -3617,8 +3618,9 @@ export default function POSBilling() {
         {/* Floating PWA Install Card */}
         {deferredPrompt && !isPwaInstalled && (
           <div className="fixed bottom-6 right-6 z-50 max-w-[calc(100vw-3rem)] bg-white border border-[#C9A063]/60 rounded-2xl p-3 pl-3 pr-3.5 flex items-center gap-3.5 shadow-[0_18px_45px_-12px_rgba(94,11,43,0.45)] animate-in fade-in slide-in-from-bottom-4 duration-300">
-            <img
-              src="/icon.png"
+            <BrandImage
+              sources={[BRAND_LOGO, "/icon.png"]}
+              fallback={null}
               alt=""
               className="w-11 h-11 rounded-xl bg-shop object-cover shrink-0 ring-1 ring-[#C9A063]/60"
             />
@@ -4398,8 +4400,10 @@ export default function POSBilling() {
           {/* Header branding - Fixed Static Header */}
           <div className="flex-shrink-0 p-5 border-b border-white/20 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <img
-                src="/icon.png"
+              <BrandImage
+                key={BRAND_LOGO}
+                sources={[BRAND_LOGO, "/icon.png"]}
+                fallback={null}
                 alt={BRAND_EN}
                 className="w-11 h-11 rounded-xl bg-shop object-cover flex-shrink-0 ring-1 ring-[#D4AF37]/60"
               />
@@ -9770,6 +9774,7 @@ export default function POSBilling() {
         {role === "admin" && activeTab === "store_settings" && (
           <div className="max-w-7xl mx-auto w-full">
             <StoreSettings
+              onSaved={() => setProfileVersion((v) => v + 1)}
               productsCount={catalog.length}
               categoriesList={categories.map((c: any) => {
                 const n = c.name_en || c.name;

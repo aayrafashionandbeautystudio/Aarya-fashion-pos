@@ -138,6 +138,8 @@ const Field = ({ label, children, error }: { label: string; children: React.Reac
 );
 
 interface StoreSettingsProps {
+  /** Called after a save so the sidebar and header show the new logo and name straight away. */
+  onSaved?: () => void;
   productsCount?: number;
   categoriesList?: { name: string; count: number }[];
 }
@@ -206,7 +208,7 @@ function UpiQrPreview({ upiId, payee, gpay, minutes }: { upiId: string; payee: s
   );
 }
 
-export default function StoreSettings({ productsCount = 221, categoriesList = [] }: StoreSettingsProps) {
+export default function StoreSettings({ productsCount = 221, categoriesList = [], onSaved }: StoreSettingsProps) {
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -356,6 +358,7 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
         }
         applyShopTheme(normalizeHex(form.cardColor));
         applyShopProfile(profileFromSettings({ ...form }));
+        onSaved?.();
         setSettings((prev: any) => ({ ...(prev || {}), card_color: normalizeHex(form.cardColor), logo_url: form.logoUrl }));
         setFeedback({ type: 'success', message: 'Store profile saved successfully!' });
         setTimeout(() => setFeedback(null), 4000);

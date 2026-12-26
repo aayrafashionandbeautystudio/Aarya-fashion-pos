@@ -8,13 +8,8 @@ import { buildPaymentRows, paymentModeLabel, upiViaOf } from "@/lib/paymentRows"
 import BrandImage from "./BrandImage";
 import InvoiceTotalsBlock from "./InvoiceTotalsBlock";
 
-/** Invoice logo: the black-on-white print logo (public/logo-print.png), else the shop logo, else the shop name.
- *  Thermal receipts never print a logo. */
+/** Optional dark-on-white logo for paper (public/logo-print.png). */
 const PRINT_LOGO = "/logo-print.png";
-
-function PrintLogo({ className, fallback }: { className: string; fallback: React.ReactNode }) {
-  return <BrandImage sources={[PRINT_LOGO, BRAND_LOGO]} alt={BRAND_EN} className={className} fallback={fallback} />;
-}
 
 export interface PrintableReceiptItem {
   id?: string;
@@ -218,7 +213,10 @@ export default function PrintableReceipt({ order, paper, size }: PrintableReceip
 
         {/* Shop header */}
         <div className="text-center">
-          <PrintLogo
+          {/* The colour logo is too dark for thermal paper, so without a print logo the shop name is used. */}
+          <BrandImage
+            sources={[PRINT_LOGO]}
+            alt={BRAND_EN}
             className="mx-auto mb-1 block h-auto max-h-[20mm] w-[70%] object-contain"
             fallback={<h1 className="text-[1.5em] font-black uppercase tracking-tight">{BRAND_EN}</h1>}
           />
@@ -340,14 +338,15 @@ export default function PrintableReceipt({ order, paper, size }: PrintableReceip
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-zinc-200 pb-5">
         <div>
-          <PrintLogo
+          <BrandImage
+            sources={[PRINT_LOGO, BRAND_LOGO]}
+            alt={`${BRAND_EN} logo`}
             className="block h-20 w-auto max-w-[240px] object-contain object-left"
-            fallback={
-              <h1 className="text-xl font-black tracking-tight text-zinc-900 uppercase">
-                {BRAND_EN}
-              </h1>
-            }
+            fallback={null}
           />
+          <h1 className="text-xl font-black tracking-tight text-zinc-900 uppercase">
+            {BRAND_EN}
+          </h1>
           <p className="text-xs text-zinc-600 max-w-sm mt-1 leading-relaxed">
             {BRAND_ADDRESS}
           </p>

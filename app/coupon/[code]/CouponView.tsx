@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Copy, Check, Download, Loader2, MapPin, Phone, AtSign } from "lucide-react";
+import BrandImage from "@/app/components/BrandImage";
 import { buildCouponPdf, couponPdfFileName } from "@/lib/couponPdf";
 
 export type CouponCardData = {
@@ -13,7 +14,7 @@ export type CouponCardData = {
   status: "valid" | "expired" | "inactive" | "used_up";
 };
 
-type Shop = { name: string; phone: string; address: string; instagram: string };
+type Shop = { name: string; phone: string; address: string; instagram: string; logo: string };
 
 const fmtDate = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -31,11 +32,15 @@ const PAGE_BG =
   "bg-[radial-gradient(ellipse_at_top,#7A1838_0%,#3D0819_45%,#24040F_100%)]";
 
 /** Loads the logo and shrinks it to a small JPEG so the PDF stays light. */
-async function logoDataUrl(): Promise<string | null> {
+async function logoDataUrl(logo: string): Promise<string | null> {
   try {
-    const img = new Image();
-    img.src = "/icon.png";
-    await img.decode();
+    const load = async (src: string) => {
+      const el = new Image();
+      el.src = src;
+      await el.decode();
+      return el;
+    };
+    const img = await load(logo).catch(() => load("/icon.png"));
     const size = 320;
     const canvas = document.createElement("canvas");
     canvas.width = size;
@@ -44,7 +49,11 @@ async function logoDataUrl(): Promise<string | null> {
     if (!ctx) return null;
     ctx.fillStyle = "#5E0B2B"; // sits behind a transparent logo
     ctx.fillRect(0, 0, size, size);
-    ctx.drawImage(img, 0, 0, size, size);
+    // keep the logo's own proportions
+    const ratio = size / Math.max(img.width, img.height);
+    const w = img.width * ratio;
+    const h = img.height * ratio;
+    ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
     return canvas.toDataURL("image/jpeg", 0.9);
   } catch {
     return null;
@@ -52,7 +61,7 @@ async function logoDataUrl(): Promise<string | null> {
 }
 
 async function downloadPdf(shop: Shop, c: CouponCardData, customerName: string) {
-  const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), logoDataUrl()]);
+  const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), logoDataUrl(shop.logo)]);
   buildCouponPdf(jsPDF, shop, c, customerName, logo).save(couponPdfFileName(shop, c));
 }
 
@@ -91,8 +100,7 @@ export default function CouponView({ shop, coupon, customerName }: { shop: Shop;
         <div className="rounded-[1.6rem] bg-gradient-to-br from-[#F8E7B9] via-[#A88426] to-[#5C4712] p-px shadow-2xl">
           <div className="relative max-w-sm rounded-[1.55rem] bg-[#5E0B2B] px-8 py-10 text-center">
             <Corners />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.png" alt={`${shop.name} logo`} className="mx-auto mb-5 h-20 w-20 rounded-full bg-[#5E0B2B] object-cover ring-1 ring-[#D4AF37] ring-offset-4 ring-offset-[#5E0B2B]" />
+            <BrandImage sources={[shop.logo, "/icon.png"]} fallback={null} alt={`${shop.name} logo`} className="mx-auto mb-5 h-20 w-20 rounded-full bg-[#5E0B2B] object-cover ring-1 ring-[#D4AF37] ring-offset-4 ring-offset-[#5E0B2B]" />
             <h1 className={`font-serif text-2xl font-bold ${FOIL}`}>Privilege not found</h1>
             <Ornament className="mx-auto my-4 w-32" />
             <p className="text-sm leading-relaxed text-[#B9B2A3]">Please check the link, or ask {shop.name} to send it again.</p>
@@ -150,9 +158,9 @@ export default function CouponView({ shop, coupon, customerName }: { shop: Shop;
             <p className="text-[9px] font-semibold uppercase tracking-[0.5em] text-[#D4AF37]/80">Privilege Card</p>
             <div className="relative mt-4 md:mt-5">
               <div className="absolute -inset-2 rounded-full border border-[#D4AF37]/35" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/icon.png"
+              <BrandImage
+                sources={[shop.logo, "/icon.png"]}
+                fallback={null}
                 alt={`${shop.name} logo`}
                 className="relative h-[clamp(4rem,12dvh,6rem)] w-[clamp(4rem,12dvh,6rem)] rounded-full bg-[#5E0B2B] object-cover ring-1 ring-[#D4AF37] md:h-28 md:w-28"
               />
