@@ -119,7 +119,7 @@ import InvoiceModal from "@/app/components/InvoiceModal";
 import PrintSettingsModal from "@/app/components/PrintSettingsModal";
 import { checkCoupon, adjustProductStock } from "@/app/pos/actions";
 import BrandImage from "@/app/components/BrandImage";
-import { BRAND_EN, BRAND_ADDRESS, BRAND_PHONE_DISPLAY, BRAND_LOGO, DEFAULT_SHOP_PROFILE } from "@/lib/brand";
+import { BRAND_EN, BRAND_ADDRESS, BRAND_PHONE_DISPLAY, BRAND_LOGO, DEFAULT_SHOP_PROFILE, SHOP_PROFILE_EVENT } from "@/lib/brand";
 import { calculateTaxAndTotals, formatINR } from "@/lib/money";
 import { getOrderTotals, calculateOrderTotals, calculateBillTotals } from "@/lib/orderTotals";
 import { ORDER_STATUS } from "@/lib/orderStatus";
@@ -493,6 +493,15 @@ export default function POSBilling() {
 
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [, setProfileVersion] = useState(0);
+  // Show the saved logo and shop details as soon as they arrive, without reloading the page.
+  useEffect(() => {
+    const redraw = (e: Event) => {
+      e.preventDefault();
+      setProfileVersion((v) => v + 1);
+    };
+    window.addEventListener(SHOP_PROFILE_EVENT, redraw);
+    return () => window.removeEventListener(SHOP_PROFILE_EVENT, redraw);
+  }, []);
   const [activeTab, setActiveTab] = useState<
     "billing" | "orders" | "analytics" | "inventory" | "expenses" | "advance" | "coupons" | "birthdays" | "outstanding_credits" | "store_settings"
   >("billing");
@@ -3538,6 +3547,7 @@ export default function POSBilling() {
           <section>
             <div className="w-28 h-28 rounded-3xl bg-shop border border-[#D4AF37]/30 overflow-hidden shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)]">
               <BrandImage
+                key={BRAND_LOGO}
                 sources={[BRAND_LOGO, "/logo.png"]}
                 alt={`${BRAND_EN} logo`}
                 className="block w-full h-full object-cover"

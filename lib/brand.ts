@@ -8,6 +8,9 @@
 const PROFILE_CACHE_KEY = 'shop-profile'
 const LOGO_DATA_CACHE_KEY = 'shop-logo-data'
 
+/** Sent when a newer saved profile arrives. A page that redraws itself calls preventDefault(). */
+export const SHOP_PROFILE_EVENT = 'shop-profile-updated'
+
 export interface ShopProfile {
   name: string
   ownerName: string
