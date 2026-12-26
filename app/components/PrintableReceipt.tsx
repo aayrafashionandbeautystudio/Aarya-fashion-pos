@@ -105,9 +105,7 @@ export default function PrintableReceipt({ order, paper, size }: PrintableReceip
     ? "CREDIT INVOICE"
     : isAdvance && !isSettled
     ? "ADVANCE RECEIPT"
-    : isGst
-    ? "TAX INVOICE"
-    : "INVOICE";
+    : "TAX INVOICE";
 
   const formattedDate = order.created_at
     ? new Date(order.created_at).toLocaleDateString("en-IN", {

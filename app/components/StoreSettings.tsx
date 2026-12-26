@@ -181,13 +181,13 @@ function UpiQrPreview({ upiId, payee, gpay, minutes }: { upiId: string; payee: s
 
   if (!ok) {
     return (
-      <div className="rounded-2xl border border-dashed border-gray-300 bg-[#F3EEE6] p-6 text-center text-xs font-semibold text-gray-500">
+      <div className="flex grow items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-[#F3EEE6] p-6 text-center text-xs font-semibold text-gray-500">
         Enter a valid UPI ID to see the counter QR preview.
       </div>
     );
   }
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-black/10 bg-[#F3EEE6] p-6 text-center">
+    <div className="flex flex-col items-center gap-3 grow justify-center rounded-2xl border border-black/10 bg-[#F3EEE6] p-6 text-center">
       <div className="rounded-2xl border border-black/10 bg-white p-3 shadow-sm">
         {qr ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -249,6 +249,7 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
   }, []);
 
   const instagramLink = useMemo(() => toInstagramLink(form.instagramId), [form.instagramId]);
+  const upiReady = isValidUpiId(form.upiId);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }));
@@ -716,7 +717,8 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
         {/* UPI PAYMENTS */}
         <div className="xl:col-span-2 rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
           <SectionTitle icon={<QrCode size={18} />} title="UPI Payments" hint="Used for the billing QR code and the WhatsApp payment link" />
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+          {/* With a UPI ID the QR preview is taller than the fields beside it, so the message box sits under them and its preview goes full width below. */}
+          <div className={`grid grid-cols-1 gap-5 lg:grid-cols-2 ${upiReady ? 'lg:grid-rows-[auto_1fr_auto]' : ''}`}>
             <div className="space-y-5">
             <Field label="UPI ID" error={errors.upiId}>
               <input className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.upiId} onChange={e => set('upiId', e.target.value.trim())} placeholder="e.g. 9876543210@okaxis" autoCapitalize="none" spellCheck={false} />
@@ -735,18 +737,17 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
             </div>
             </div>
 
-            <div className="border-t border-gray-200 pt-5 xl:border-t-0 xl:pt-0">
+            <div className={`flex flex-col border-t border-gray-200 pt-5 lg:border-t-0 lg:pt-0 ${upiReady ? 'lg:row-span-2' : ''}`}>
               <p className="text-xs font-black text-black">Preview</p>
               <p className="mb-3 text-xs font-medium text-gray-500">How the counter QR will look at billing (a test amount of ₹100).</p>
               <UpiQrPreview upiId={form.upiId} payee={form.upiPayeeName.trim() || form.name} gpay={form.gpayNumber} minutes={Number(form.qrMinutes) || DEFAULT_QR_MINUTES} />
             </div>
-          </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <Field label="WhatsApp Payment Message">
+            <label className="flex flex-col">
+              <span className="mb-1.5 block text-[9px] font-black uppercase tracking-wider text-black">WhatsApp Payment Message</span>
               <textarea
-                rows={10}
-                className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                rows={12}
+                className="w-full grow rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
                 value={form.upiMessage}
                 onChange={e => set('upiMessage', e.target.value)}
               />
@@ -758,17 +759,17 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
                   Reset to default
                 </button>
               </span>
-            </Field>
-            <div>
+            </label>
+            <div className={`flex flex-col ${upiReady ? 'lg:col-span-2' : ''}`}>
               <span className="mb-1.5 block text-[9px] font-black uppercase tracking-wider text-black">Message Preview</span>
-              <div className="whitespace-pre-wrap break-words rounded-xl border border-green-200 bg-green-50 p-4 text-xs text-gray-900">
+              <div className="grow whitespace-pre-wrap break-words rounded-xl border border-green-200 bg-green-50 p-4 text-xs text-gray-900">
                 {fillUpiMessage(form.upiMessage, {
                   name: 'Priya',
                   amount: 2500,
                   shop: form.name,
                   upiId: form.upiId,
                   gpayNumber: form.gpayNumber,
-                  link: form.upiId.trim() && isValidUpiId(form.upiId)
+                  link: upiReady
                     ? buildPayPageLink(siteBaseUrl() || 'https://your-site', { amount: 2500, name: 'Priya', note: 'P05W8CVE0' })
                     : '(add your UPI ID)',
                   bill: 'INV-0001',
