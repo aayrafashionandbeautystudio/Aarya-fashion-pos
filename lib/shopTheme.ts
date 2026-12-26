@@ -85,28 +85,24 @@ const toHex = ({ r, g, b }: Rgb) =>
 export const resolveCardSoftHex = (): string => toHex(mixWhite(toRgb(readCachedCardColor()), 0.85))
 
 export const CARD_COLOR_PRESETS = [
-  '#5E0B2B', // Deep Maroon
+  '#5E0B2B', // Deep maroon (primary)
   '#7A1838', // Maroon
-  '#2E0A10', // Velvet Burgundy Wine
-  '#500C1A', // Deep Crimson Oak
-  '#7E1F42', // Royal Cherry Plum
-  '#2A0C18', // Midnight Garnet Red
-  '#3A1220', // Oxblood Velour
-  '#8F4038', // Rosewood Malour
-  '#4A0410', // Rosewood Majesty
+  '#D4AF37', // Gold
+  '#111827', // Charcoal
+  '#B8893E', // Antique gold
 ]
 
-/** Maroon shades offered in Store Settings. */
+/** Named colours offered in Store Settings. */
 export const CARD_COLOR_OPTIONS: { name: string; hex: string }[] = [
   { name: 'Deep Maroon', hex: '#5E0B2B' },
   { name: 'Maroon', hex: '#7A1838' },
-  { name: 'Velvet Burgundy Wine', hex: '#2E0A10' },
-  { name: 'Deep Crimson Oak', hex: '#500C1A' },
-  { name: 'Royal Cherry Plum', hex: '#7E1F42' },
-  { name: 'Midnight Garnet Red', hex: '#2A0C18' },
-  { name: 'Oxblood Velour', hex: '#3A1220' },
-  { name: 'Rosewood Malour', hex: '#8F4038' },
-  { name: 'Rosewood Majesty', hex: '#4A0410' },
+  { name: 'Charcoal', hex: '#27272A' },
+  { name: 'Royal Gold', hex: '#D4AF37' },
+  { name: 'Antique Gold', hex: '#B8893E' },
+  { name: 'Midnight Navy', hex: '#14213D' },
+  { name: 'Jet Black', hex: '#0B0B0B' },
+  { name: 'Emerald', hex: '#0F5132' },
+  { name: 'Bronze', hex: '#8A5A2B' },
 ]
 
 /** Lightens (amount > 0, towards white) or darkens (amount < 0, towards black) a hex colour. */
