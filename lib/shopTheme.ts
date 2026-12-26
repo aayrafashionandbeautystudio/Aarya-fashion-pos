@@ -85,29 +85,22 @@ const toHex = ({ r, g, b }: Rgb) =>
 export const resolveCardSoftHex = (): string => toHex(mixWhite(toRgb(readCachedCardColor()), 0.85))
 
 export const CARD_COLOR_PRESETS = [
-  '#5E0B2B', // Deep maroon (primary)
+  '#5E0B2B', // Deep Maroon
   '#7A1838', // Maroon
-  '#D4AF37', // Gold
-  '#111827', // Charcoal
-  '#B8893E', // Antique gold
+  '#34081A', // Burgundy
+  '#2F070C', // Wine
+  '#230408', // Cabernet
+  '#570D12', // Crimson
+  '#3E0910', // Oxblood
 ]
 
 /** Named colours offered in Store Settings. */
 export const CARD_COLOR_OPTIONS: { name: string; hex: string }[] = [
   { name: 'Deep Maroon', hex: '#5E0B2B' },
   { name: 'Maroon', hex: '#7A1838' },
-  { name: 'Charcoal', hex: '#27272A' },
-  { name: 'Royal Gold', hex: '#D4AF37' },
-  { name: 'Antique Gold', hex: '#B8893E' },
-  { name: 'Midnight Navy', hex: '#14213D' },
-  { name: 'Jet Black', hex: '#0B0B0B' },
-  { name: 'Emerald', hex: '#0F5132' },
-  { name: 'Bronze', hex: '#8A5A2B' },
+  { name: 'Burgundy', hex: '#34081A' },
+  { name: 'Wine', hex: '#2F070C' },
+  { name: 'Cabernet', hex: '#230408' },
+  { name: 'Crimson', hex: '#570D12' },
+  { name: 'Oxblood', hex: '#3E0910' },
 ]
-
-/** Lightens (amount > 0, towards white) or darkens (amount < 0, towards black) a hex colour. */
-export const shadeHex = (hex: string, amount: number): string => {
-  const { r, g, b } = toRgb(hex)
-  const mix = (c: number) => Math.round(amount >= 0 ? c + (255 - c) * amount : c * (1 + amount))
-  return toHex({ r: mix(r), g: mix(g), b: mix(b) })
-}

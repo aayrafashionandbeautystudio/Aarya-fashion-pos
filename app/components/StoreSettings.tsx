@@ -22,7 +22,7 @@ import { buildPayPageLink, buildUpiLink, clampQrMinutes, DEFAULT_QR_MINUTES, fil
 import QRCode from 'qrcode';
 import { changePasscode, fetchStoreSettings, saveShopPrefs, saveStoreSettings } from '@/app/pos/actions';
 import { getPrefs, prefsFromRow, savePrefsLocal, type TaxMode } from '@/lib/shopPrefs';
-import { applyShopTheme, CARD_COLOR_OPTIONS, DEFAULT_CARD_COLOR, isValidHex, normalizeHex, shadeHex } from '@/lib/shopTheme';
+import { applyShopTheme, CARD_COLOR_OPTIONS, DEFAULT_CARD_COLOR, isValidHex, normalizeHex } from '@/lib/shopTheme';
 
 type FormState = {
   logoUrl: string;
@@ -609,26 +609,6 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
                 The app previews the colour as you pick it. Click <b>Save Settings</b> to keep it; leaving without saving goes back to the saved colour.
               </p>
             </div>
-
-            {(() => {
-              const c = normalizeHex(form.cardColor) || DEFAULT_CARD_COLOR;
-              return (
-                <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-                  <div className="px-5 py-4 font-serif text-lg text-white" style={{ background: `linear-gradient(90deg, ${c}, ${shadeHex(c, -0.45)})` }}>
-                    {form.name || DEFAULT_SHOP_PROFILE.name}
-                  </div>
-                  <div className="space-y-3 p-4">
-                    <div className="flex gap-2">
-                      {[c, shadeHex(c, -0.2), shadeHex(c, -0.45), shadeHex(c, 0.92), shadeHex(c, 0.86)].map((x, i) => (
-                        <span key={i} className="h-9 flex-1 rounded-lg border border-black/5" style={{ backgroundColor: x }} />
-                      ))}
-                    </div>
-                    <div className="rounded-lg py-2.5 text-center text-xs font-bold text-white" style={{ backgroundColor: c }}>Primary button</div>
-                    <div className="rounded-lg px-3 py-2.5 text-xs font-bold" style={{ backgroundColor: shadeHex(c, 0.92), color: c }}>Highlight &middot; ₹2,500</div>
-                  </div>
-                </div>
-              );
-            })()}
           </div>
         </div>
         </div>
