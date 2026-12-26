@@ -457,7 +457,8 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+      {/* The columns end level: the last card in the shorter one stretches. UPI sits below because its QR preview changes height. */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <div className="flex flex-col gap-5">
         {/* SHOP PROFILE */}
         <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
@@ -540,6 +541,59 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
           </div>
         </div>
 
+        {/* INVENTORY STOCK ALERT */}
+          <div className="flex-1 rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
+            <SectionTitle icon={<Bell size={18} />} title="Inventory Stock Alert" hint="Shown only on the Inventory page. A product, or each size of it, alerts when its stock reaches its own “Low Stock Alert” number. Set a default below for products without one." />
+            <div className="space-y-3">
+              {([
+                ['lowStockAlarm', 'Low-stock alarm', 'A pop-up on the Inventory page when a product or size is at or below its alert limit. Turn off to stop the pop-up completely.'],
+                ['alarmSound', 'Alarm sound', 'Beeps on the Inventory page until someone acknowledges the alarm. Turn off for a silent pop-up.'],
+              ] as const).map(([key, title, desc]) => (
+                <div key={key} className="flex items-center justify-between gap-4 rounded-xl border border-black/10 bg-white px-4 py-3">
+                  <div>
+                    <p className="text-xs font-black text-black">{title}</p>
+                    <p className="text-xs font-medium text-gray-500">{desc}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={form[key]}
+                    onClick={() => set(key, !form[key])}
+                    className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${form[key] ? 'bg-[#7A1838]' : 'bg-gray-300'}`}
+                  >
+                    <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${form[key] ? 'left-6' : 'left-1'}`} />
+                  </button>
+                </div>
+              ))}
+              <Field label="Default low-stock limit (units)" error={errors.defaultStockLimit}>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-shop focus:ring-2 focus:ring-shop/25 sm:max-w-[10rem]"
+                  value={form.defaultStockLimit}
+                  onChange={e => set('defaultStockLimit', e.target.value)}
+                />
+                <span className="mt-1.5 block text-[11px] font-medium text-gray-500">
+                  Used for products that have no limit of their own. {Number(form.defaultStockLimit) > 0 ? `They alert at ${Number(form.defaultStockLimit)} or fewer.` : '0 means they alert only when out of stock.'}
+                </span>
+              </Field>
+              <button type="button" onClick={testAlarmSound} className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-gray-800 hover:bg-gray-50">
+                <Volume2 size={14} /> Test sound
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-5">
+        {/* SHOP ADDRESS */}
+        <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
+          <SectionTitle icon={<MapPin size={18} />} title="Shop Address" hint="Printed on invoices, receipts, coupons and WhatsApp messages" />
+          <Field label="Shop Address" error={errors.address}>
+            <textarea rows={3} className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.address} onChange={e => set('address', e.target.value)} placeholder="No. 5/5, Golden Complex, Kumaran Nagar Main Road, Near Bishop College, Trichy – 620017." />
+          </Field>
+        </div>
+
           <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
             <SectionTitle icon={<Receipt size={18} />} title="Billing Defaults" hint="Every new bill starts with these. Staff can still change them on a single bill." />
             <div className="space-y-5">
@@ -614,125 +668,9 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
             </div>
           </div>
         </div>
-        </div>
-
-        <div className="flex flex-col gap-5">
-        {/* SHOP ADDRESS */}
-        <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
-          <SectionTitle icon={<MapPin size={18} />} title="Shop Address" hint="Printed on invoices, receipts, coupons and WhatsApp messages" />
-          <Field label="Shop Address" error={errors.address}>
-            <textarea rows={3} className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.address} onChange={e => set('address', e.target.value)} placeholder="No. 5/5, Golden Complex, Kumaran Nagar Main Road, Near Bishop College, Trichy – 620017." />
-          </Field>
-        </div>
-
-        {/* INVENTORY STOCK ALERT */}
-          <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
-            <SectionTitle icon={<Bell size={18} />} title="Inventory Stock Alert" hint="Shown only on the Inventory page. A product, or each size of it, alerts when its stock reaches its own “Low Stock Alert” number. Set a default below for products without one." />
-            <div className="space-y-3">
-              {([
-                ['lowStockAlarm', 'Low-stock alarm', 'A pop-up on the Inventory page when a product or size is at or below its alert limit. Turn off to stop the pop-up completely.'],
-                ['alarmSound', 'Alarm sound', 'Beeps on the Inventory page until someone acknowledges the alarm. Turn off for a silent pop-up.'],
-              ] as const).map(([key, title, desc]) => (
-                <div key={key} className="flex items-center justify-between gap-4 rounded-xl border border-black/10 bg-white px-4 py-3">
-                  <div>
-                    <p className="text-xs font-black text-black">{title}</p>
-                    <p className="text-xs font-medium text-gray-500">{desc}</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={form[key]}
-                    onClick={() => set(key, !form[key])}
-                    className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${form[key] ? 'bg-[#7A1838]' : 'bg-gray-300'}`}
-                  >
-                    <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${form[key] ? 'left-6' : 'left-1'}`} />
-                  </button>
-                </div>
-              ))}
-              <Field label="Default low-stock limit (units)" error={errors.defaultStockLimit}>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-shop focus:ring-2 focus:ring-shop/25 sm:max-w-[10rem]"
-                  value={form.defaultStockLimit}
-                  onChange={e => set('defaultStockLimit', e.target.value)}
-                />
-                <span className="mt-1.5 block text-[11px] font-medium text-gray-500">
-                  Used for products that have no limit of their own. {Number(form.defaultStockLimit) > 0 ? `They alert at ${Number(form.defaultStockLimit)} or fewer.` : '0 means they alert only when out of stock.'}
-                </span>
-              </Field>
-              <button type="button" onClick={testAlarmSound} className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-gray-800 hover:bg-gray-50">
-                <Volume2 size={14} /> Test sound
-              </button>
-            </div>
-          </div>
-
-        {/* UPI PAYMENTS */}
-        <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
-          <SectionTitle icon={<QrCode size={18} />} title="UPI Payments" hint="Used for the billing QR code and the WhatsApp payment link" />
-          <div className="space-y-5">
-            <Field label="UPI ID" error={errors.upiId}>
-              <input className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.upiId} onChange={e => set('upiId', e.target.value.trim())} placeholder="e.g. 9876543210@okaxis" autoCapitalize="none" spellCheck={false} />
-              <span className="mt-1.5 block text-[11px] font-medium text-gray-500">Where customers&apos; payments arrive. Leave empty to switch UPI QR and payment links off.</span>
-            </Field>
-            <Field label="Payee Name">
-              <input className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.upiPayeeName} onChange={e => set('upiPayeeName', e.target.value)} placeholder={form.name || "Aayra Fashion and Beauty Studio"} />
-            </Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="GPay Number (optional)" error={errors.gpayNumber}>
-                <input type="tel" className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.gpayNumber} onChange={e => set('gpayNumber', e.target.value)} placeholder="98765 43210" />
-              </Field>
-              <Field label="QR Renews Every (minutes)" error={errors.qrMinutes}>
-                <input type="number" min={1} max={60} className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.qrMinutes} onChange={e => set('qrMinutes', e.target.value)} />
-              </Field>
-            </div>
-
-            <div className="border-t border-gray-200 pt-5">
-              <p className="text-xs font-black text-black">Preview</p>
-              <p className="mb-3 text-xs font-medium text-gray-500">How the counter QR will look at billing (a test amount of ₹100).</p>
-              <UpiQrPreview upiId={form.upiId} payee={form.upiPayeeName.trim() || form.name} gpay={form.gpayNumber} minutes={Number(form.qrMinutes) || DEFAULT_QR_MINUTES} />
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Field label="WhatsApp Payment Message">
-              <textarea
-                rows={10}
-                className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
-                value={form.upiMessage}
-                onChange={e => set('upiMessage', e.target.value)}
-              />
-              <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-gray-500">
-                <span>
-                  Use <b>{'{name}'}</b>, <b>{'{amount}'}</b>, <b>{'{shop}'}</b>, <b>{'{link}'}</b>, <b>{'{upi}'}</b>, <b>{'{gpay}'}</b>, <b>{'{bill}'}</b>.
-                </span>
-                <button type="button" onClick={() => set('upiMessage', DEFAULT_UPI_MESSAGE)} className="font-bold text-shop hover:underline">
-                  Reset to default
-                </button>
-              </span>
-            </Field>
-            <div>
-              <span className="mb-1.5 block text-[9px] font-black uppercase tracking-wider text-black">Message Preview</span>
-              <div className="whitespace-pre-wrap break-words rounded-xl border border-green-200 bg-green-50 p-4 text-xs text-gray-900">
-                {fillUpiMessage(form.upiMessage, {
-                  name: 'Priya',
-                  amount: 2500,
-                  shop: form.name,
-                  upiId: form.upiId,
-                  gpayNumber: form.gpayNumber,
-                  link: form.upiId.trim() && isValidUpiId(form.upiId)
-                    ? buildPayPageLink(siteBaseUrl() || 'https://your-site', { amount: 2500, name: 'Priya', note: 'P05W8CVE0' })
-                    : '(add your UPI ID)',
-                  bill: 'INV-0001',
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* PASSCODES */}
-        <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
+        <div className="flex-1 rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
           <SectionTitle icon={<KeyRound size={18} />} title="Passcodes" hint="Change the passcode that admin or staff use to sign in. You confirm with the current admin passcode. People already signed in stay signed in." />
           <div className="grid grid-cols-1 gap-5">
             <div className="space-y-4">
@@ -773,6 +711,71 @@ export default function StoreSettings({ productsCount = 221, categoriesList = []
             </div>
           </div>
         </div>
+        </div>
+
+        {/* UPI PAYMENTS */}
+        <div className="xl:col-span-2 rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
+          <SectionTitle icon={<QrCode size={18} />} title="UPI Payments" hint="Used for the billing QR code and the WhatsApp payment link" />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div className="space-y-5">
+            <Field label="UPI ID" error={errors.upiId}>
+              <input className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.upiId} onChange={e => set('upiId', e.target.value.trim())} placeholder="e.g. 9876543210@okaxis" autoCapitalize="none" spellCheck={false} />
+              <span className="mt-1.5 block text-[11px] font-medium text-gray-500">Where customers&apos; payments arrive. Leave empty to switch UPI QR and payment links off.</span>
+            </Field>
+            <Field label="Payee Name">
+              <input className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.upiPayeeName} onChange={e => set('upiPayeeName', e.target.value)} placeholder={form.name || "Aayra Fashion and Beauty Studio"} />
+            </Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="GPay Number (optional)" error={errors.gpayNumber}>
+                <input type="tel" className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.gpayNumber} onChange={e => set('gpayNumber', e.target.value)} placeholder="98765 43210" />
+              </Field>
+              <Field label="QR Renews Every (minutes)" error={errors.qrMinutes}>
+                <input type="number" min={1} max={60} className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25" value={form.qrMinutes} onChange={e => set('qrMinutes', e.target.value)} />
+              </Field>
+            </div>
+            </div>
+
+            <div className="border-t border-gray-200 pt-5 xl:border-t-0 xl:pt-0">
+              <p className="text-xs font-black text-black">Preview</p>
+              <p className="mb-3 text-xs font-medium text-gray-500">How the counter QR will look at billing (a test amount of ₹100).</p>
+              <UpiQrPreview upiId={form.upiId} payee={form.upiPayeeName.trim() || form.name} gpay={form.gpayNumber} minutes={Number(form.qrMinutes) || DEFAULT_QR_MINUTES} />
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <Field label="WhatsApp Payment Message">
+              <textarea
+                rows={10}
+                className="w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-xs font-semibold text-black outline-none transition-colors focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                value={form.upiMessage}
+                onChange={e => set('upiMessage', e.target.value)}
+              />
+              <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-gray-500">
+                <span>
+                  Use <b>{'{name}'}</b>, <b>{'{amount}'}</b>, <b>{'{shop}'}</b>, <b>{'{link}'}</b>, <b>{'{upi}'}</b>, <b>{'{gpay}'}</b>, <b>{'{bill}'}</b>.
+                </span>
+                <button type="button" onClick={() => set('upiMessage', DEFAULT_UPI_MESSAGE)} className="font-bold text-shop hover:underline">
+                  Reset to default
+                </button>
+              </span>
+            </Field>
+            <div>
+              <span className="mb-1.5 block text-[9px] font-black uppercase tracking-wider text-black">Message Preview</span>
+              <div className="whitespace-pre-wrap break-words rounded-xl border border-green-200 bg-green-50 p-4 text-xs text-gray-900">
+                {fillUpiMessage(form.upiMessage, {
+                  name: 'Priya',
+                  amount: 2500,
+                  shop: form.name,
+                  upiId: form.upiId,
+                  gpayNumber: form.gpayNumber,
+                  link: form.upiId.trim() && isValidUpiId(form.upiId)
+                    ? buildPayPageLink(siteBaseUrl() || 'https://your-site', { amount: 2500, name: 'Priya', note: 'P05W8CVE0' })
+                    : '(add your UPI ID)',
+                  bill: 'INV-0001',
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

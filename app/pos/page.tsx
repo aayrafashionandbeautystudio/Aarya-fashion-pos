@@ -5064,8 +5064,9 @@ export default function POSBilling() {
                       Customer Details
                     </h2>
 
+                    {/* justify-end keeps the three boxes level even if a label wraps */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-6">
-                      <div className="relative">
+                      <div className="relative flex flex-col justify-end">
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                           Customer Name
                         </label>
@@ -5084,8 +5085,8 @@ export default function POSBilling() {
                         />
                         {renderCustomerSuggestions("name")}
                       </div>
-                      <div className="relative">
-                        <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
+                      <div className="relative flex flex-col justify-end">
+                        <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] md:tracking-[0.03em] 2xl:tracking-[0.15em] mb-2">
                           Mobile Number (WhatsApp)
                         </label>
                         <input
@@ -5104,7 +5105,7 @@ export default function POSBilling() {
                         />
                         {renderCustomerSuggestions("phone")}
                       </div>
-                      <div>
+                      <div className="flex flex-col justify-end">
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2 flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Calendar className="w-3.5 h-3.5 text-shop" />
