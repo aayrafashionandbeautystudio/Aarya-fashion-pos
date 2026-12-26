@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { DEFAULT_SHOP_PROFILE } from "@/lib/brand";
+import { shopToday } from "@/lib/shopDate";
 import CouponView, { type CouponCardData } from "./CouponView";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ async function loadCoupon(code: string): Promise<CouponCardData | null> {
       .limit(1);
     const c = data?.[0];
     if (!c) return null;
-    const expired = c.expiry_date ? new Date(`${String(c.expiry_date).slice(0, 10)}T23:59:59`) < new Date() : false;
+    const expired = c.expiry_date ? String(c.expiry_date).slice(0, 10) < shopToday() : false;
     const exhausted = !!c.usage_limit && Number(c.usage_count || 0) >= Number(c.usage_limit);
     return {
       code: String(c.code).toUpperCase(),

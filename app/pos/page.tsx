@@ -123,6 +123,7 @@ import { BRAND_EN, BRAND_ADDRESS, BRAND_PHONE_DISPLAY, BRAND_LOGO, DEFAULT_SHOP_
 import { calculateTaxAndTotals, formatINR } from "@/lib/money";
 import { getOrderTotals, calculateOrderTotals, calculateBillTotals } from "@/lib/orderTotals";
 import { ORDER_STATUS } from "@/lib/orderStatus";
+import { shopToday } from "@/lib/shopDate";
 import { normalizeOrder } from "@/lib/normalizeOrder";
 import AppFooter from "@/app/components/AppFooter";
 
@@ -152,12 +153,6 @@ type OrderPaymentMode = "CASH" | "GPAY" | "SPLIT" | "CREDIT";
 
 // Shared date-window test reused by the Expenses tab and the analytics dashboard.
 type PeriodKey = "all" | "today" | "week" | "month" | "year" | "custom";
-/** Today's date as YYYY-MM-DD in local time (for date inputs). */
-const localToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
 const isDateInPeriod = (
   dateStr: string,
   period: PeriodKey,
@@ -540,7 +535,7 @@ export default function POSBilling() {
     return () => { cancelled = true; };
   }, [customerPhone]);
   const [customOrderDate, setCustomOrderDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    shopToday(),
   );
   const [items, setItems] = useState<OrderItem[]>([
     { id: "1", name: "", desc: "", price: 0, qty: 1 },
@@ -655,9 +650,28 @@ export default function POSBilling() {
   const [expPaymentMode, setExpPaymentMode] = useState<string>("CASH");
   const [expNotes, setExpNotes] = useState("");
   const [expDate, setExpDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    shopToday(),
   );
   const [isSavingExpense, setIsSavingExpense] = useState(false);
+
+  // If the app is left open past midnight, move untouched bill and expense dates to the new day.
+  useEffect(() => {
+    let day = shopToday();
+    const rollOver = () => {
+      const now = shopToday();
+      if (now === day) return;
+      const old = day;
+      day = now;
+      setCustomOrderDate((d) => (d === old ? now : d));
+      setExpDate((d) => (d === old ? now : d));
+    };
+    const timer = setInterval(rollOver, 30000);
+    document.addEventListener("visibilitychange", rollOver);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", rollOver);
+    };
+  }, []);
 
   // Edit Expense modal state
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -2366,7 +2380,7 @@ export default function POSBilling() {
       setCustomerBirthday("");
       setUpiVia("Counter QR");
       setCreditDueDate("");
-      setCustomOrderDate(new Date().toISOString().split("T")[0]);
+      setCustomOrderDate(shopToday());
       setItems([{ id: "1", name: "", desc: "", price: 0, qty: 1 }]);
       setDiscountValue(0);
       setDeliveryFee(0);
@@ -2617,7 +2631,7 @@ export default function POSBilling() {
     setEditAmount(expense.amount);
     setEditPaymentMode(expense.payment_mode || "CASH");
     setEditNotes(expense.notes || "");
-    setEditDate(expense.expense_date || new Date().toISOString().split("T")[0]);
+    setEditDate(expense.expense_date || shopToday());
   };
 
   const handleSaveEditExpense = async (e?: React.FormEvent) => {
@@ -2862,7 +2876,7 @@ export default function POSBilling() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `expenses-${expensePeriod}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.download = `expenses-${expensePeriod}-${shopToday()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -3448,7 +3462,7 @@ export default function POSBilling() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `products-analytics-${analyticsPeriod}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.download = `products-analytics-${analyticsPeriod}-${shopToday()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -3837,7 +3851,7 @@ export default function POSBilling() {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `Order_History_${historyPeriod}_${new Date().toISOString().split("T")[0]}.csv`,
+      `Order_History_${historyPeriod}_${shopToday()}.csv`,
     );
     link.style.visibility = "hidden";
     document.body.appendChild(link);
@@ -3883,7 +3897,7 @@ export default function POSBilling() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Advance_Orders_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `Advance_Orders_${shopToday()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -3947,7 +3961,7 @@ export default function POSBilling() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Inventory_${new Date().toISOString().split("T")[0]}.xlsx`;
+    a.download = `Inventory_${shopToday()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -5064,8 +5078,9 @@ export default function POSBilling() {
                       Customer Details
                     </h2>
 
+                    {/* justify-end keeps the three boxes level even if a label wraps */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-6">
-                      <div className="relative">
+                      <div className="relative flex flex-col justify-end">
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                           Customer Name
                         </label>
@@ -5084,8 +5099,8 @@ export default function POSBilling() {
                         />
                         {renderCustomerSuggestions("name")}
                       </div>
-                      <div className="relative">
-                        <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
+                      <div className="relative flex flex-col justify-end">
+                        <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] md:tracking-[0.03em] 2xl:tracking-[0.15em] mb-2">
                           Mobile Number (WhatsApp)
                         </label>
                         <input
@@ -5104,7 +5119,7 @@ export default function POSBilling() {
                         />
                         {renderCustomerSuggestions("phone")}
                       </div>
-                      <div>
+                      <div className="flex flex-col justify-end">
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2 flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Calendar className="w-3.5 h-3.5 text-shop" />
@@ -5115,7 +5130,7 @@ export default function POSBilling() {
                           </span>
                         </label>
                         <DateParts
-                          max={new Date().toISOString().split("T")[0]}
+                          max={shopToday()}
                           className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[#D4AF37] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-bold focus:outline-none transition-colors cursor-pointer shadow-sm"
                           value={customOrderDate}
                           onChange={(v: string) => setCustomOrderDate(v)}
@@ -5128,7 +5143,7 @@ export default function POSBilling() {
                           Birthday (Optional)
                         </label>
                         <DateParts
-                          max={new Date().toISOString().split("T")[0]}
+                          max={shopToday()}
                           className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[#D4AF37] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors cursor-pointer shadow-sm"
                           value={customerBirthday}
                           onChange={(v: string) => setCustomerBirthday(v)}
@@ -5840,7 +5855,7 @@ export default function POSBilling() {
                           <DateParts
                             value={creditDueDate}
                             onChange={(v: string) => setCreditDueDate(v)}
-                            min={new Date().toISOString().split("T")[0]}
+                            min={shopToday()}
                             className="w-full bg-white border border-amber-300 rounded-lg px-3 py-2 text-sm text-[#111111] font-medium focus:ring-2 focus:ring-[#D4AF37] focus:outline-none"
                             required
                           />

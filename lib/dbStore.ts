@@ -2,6 +2,7 @@ import { metaToOrderFields, buildSplitDetails, estimateGstPercent } from './orde
 import { sql } from './db';
 import { BROCHURE_CATALOGUE_ITEMS, OFFICIAL_COURSE_CATEGORIES, catalogItemToProduct } from './courses';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { addDays, shopToday } from './shopDate';
 import { calculateOrderTotals } from './orderTotals';
 import {
   Product,
@@ -1600,7 +1601,7 @@ export const dbStore = {
             amount: Number(e.amount || 0),
             payment_mode: 'CASH',
             notes: e.description || null,
-            expense_date: e.expense_date ? String(e.expense_date).split('T')[0] : new Date().toISOString().split('T')[0],
+            expense_date: e.expense_date ? String(e.expense_date).split('T')[0] : shopToday(),
             created_at: e.created_at || new Date().toISOString(),
           }));
         }
@@ -1780,7 +1781,7 @@ export const dbStore = {
             amount: Number(data.amount || 0),
             payment_mode: patch.payment_mode || 'CASH',
             notes: patch.notes !== undefined ? patch.notes : (data.description || null),
-            expense_date: data.expense_date ? String(data.expense_date).split('T')[0] : (patch.expense_date || new Date().toISOString().split('T')[0]),
+            expense_date: data.expense_date ? String(data.expense_date).split('T')[0] : (patch.expense_date || shopToday()),
             created_at: data.created_at || new Date().toISOString(),
           };
         }
@@ -2252,9 +2253,7 @@ export const dbStore = {
         // Calculate a safe expected delivery date (advance_orders has NOT NULL constraint on expected_delivery_date)
         let deliveryDateStr = payload.deliveryDate;
         if (!deliveryDateStr || !deliveryDateStr.trim()) {
-          const d = new Date();
-          d.setDate(d.getDate() + 7);
-          deliveryDateStr = d.toISOString().split('T')[0];
+          deliveryDateStr = addDays(shopToday(), 7);
         }
 
         // 1. Insert into dedicated advance_orders table

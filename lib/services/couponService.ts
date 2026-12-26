@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../supabase'
+import { shopToday } from '../shopDate'
 
 
 export type AppliedCoupon = {
@@ -28,7 +29,8 @@ export async function validateCoupon(
 
     if (dbErr || !data) return { data: null, error: 'Invalid or expired coupon code' }
 
-    if (data.expiry_date && new Date(data.expiry_date) < new Date()) {
+    // Valid through the whole expiry day, as shown on the coupon.
+    if (data.expiry_date && String(data.expiry_date).slice(0, 10) < shopToday()) {
       return { data: null, error: 'This coupon has expired' }
     }
 

@@ -28,6 +28,7 @@ import { formatINR } from "@/lib/money";
 import { BRAND_EN } from "@/lib/brand";
 import { supabase } from "@/lib/supabaseClient";
 import { isUuid } from "@/lib/ids";
+import { addDays, shopDay, shopToday } from "@/lib/shopDate";
 import { toast } from "@/lib/toast";
 import { completeOrder, type SettlementPayment } from "@/lib/completeOrder";
 import SettlePaymentModal from "@/app/components/SettlePaymentModal";
@@ -70,27 +71,15 @@ function formatCurrency(num: number | undefined | null): string {
 }
 
 function getPresetRange(preset: "today" | "week" | "month" | "year"): { from: string; to: string } {
-  const now = new Date();
-  const toStr = now.toISOString().split("T")[0];
+  const today = shopToday();
 
-  if (preset === "today") {
-    return { from: toStr, to: toStr };
-  }
+  if (preset === "today") return { from: today, to: today };
   if (preset === "week") {
-    const d = new Date(now);
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(d.setDate(diff));
-    return { from: monday.toISOString().split("T")[0], to: toStr };
+    const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+    return { from: addDays(today, dow === 0 ? -6 : 1 - dow), to: today }; // Monday start
   }
-  if (preset === "month") {
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    return { from: firstDay.toISOString().split("T")[0], to: toStr };
-  }
-  if (preset === "year") {
-    const firstDay = new Date(now.getFullYear(), 0, 1);
-    return { from: firstDay.toISOString().split("T")[0], to: toStr };
-  }
+  if (preset === "month") return { from: `${today.slice(0, 8)}01`, to: today };
+  if (preset === "year") return { from: `${today.slice(0, 4)}-01-01`, to: today };
   return { from: "", to: "" };
 }
 
@@ -188,7 +177,7 @@ export default function OutstandingCredits({
         ? getPresetRange(datePreset)
         : { from: fromDate, to: toDate };
     if (!range.from && !range.to) return true;
-    const saleDateStr = (o.bill_date || o.created_at || "").split("T")[0];
+    const saleDateStr = shopDay(o.bill_date || o.created_at || "");
     if (range.from && saleDateStr < range.from) return false;
     if (range.to && saleDateStr > range.to) return false;
     return true;
@@ -393,7 +382,7 @@ export default function OutstandingCredits({
     const url = URL.createObjectURL(new Blob([String.fromCharCode(0xfeff) + csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${isHistory ? "Settled" : "Outstanding"}_Credits_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `${isHistory ? "Settled" : "Outstanding"}_Credits_${shopToday()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

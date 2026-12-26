@@ -4,6 +4,7 @@ import DateParts from "@/app/components/DateParts";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PackagePlus, ShoppingCart, AlertCircle, TrendingUp, TrendingDown, RefreshCw, Download, Search, Calendar } from 'lucide-react';
 import { fetchStockMovements, type StockMovementRow } from '@/app/pos/actions';
+import { shopToday } from '@/lib/shopDate';
 
 export type SnapshotProduct = {
   name: string;
@@ -79,7 +80,7 @@ const downloadCsv = (filename: string, header: string[], rows: unknown[][]) => {
   URL.revokeObjectURL(url);
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = shopToday;
 
 export default function StockMovements({ products = [] }: { products?: SnapshotProduct[] }) {
   const [rows, setRows] = useState<StockMovementRow[]>([]);
