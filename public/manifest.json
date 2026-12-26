@@ -1,0 +1,25 @@
+{
+  "name": "Aayra Fashion and Beauty Studio - POS",
+  "short_name": "Aayra",
+  "description": "Aayra Fashion and Beauty Studio Point of Sale, Billing & Store Management",
+  "start_url": "/pos",
+  "display": "standalone",
+  "background_color": "#FFF7EE",
+  "theme_color": "#5E0B2B",
+  "orientation": "any",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
