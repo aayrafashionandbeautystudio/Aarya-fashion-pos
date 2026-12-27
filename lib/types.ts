@@ -46,6 +46,25 @@ export type ProductVariant = {
   lowStockAlert?: number | null; // per-variant alert level; null → product / shop default
 };
 
+/** A service has no stock, sizes or barcode. */
+export type Service = {
+  id: string;
+  name: string;
+  category_id: string | null;
+  category: string;
+  selling_price: number;
+  created_at: string;
+};
+
+export type ServiceCategory = { id: string; name: string };
+
+/** What a bill line points at. Lines saved before services existed have none of these except product_id. */
+export type LineRef = {
+  item_type?: 'product' | 'service';
+  service_id?: string | null;
+  variant_id?: string | null;
+};
+
 export type Customer = {
   id: string;
   name: string;
@@ -93,7 +112,7 @@ export type OrderRow = {
   order_type?: string;
 };
 
-export type OrderItemRow = {
+export type OrderItemRow = LineRef & {
   id: string;
   order_id: string;
   product_id: string | null;
@@ -154,7 +173,7 @@ export type AdvanceOrderRow = {
   created_at: string;
 };
 
-export type AdvanceOrderItemRow = {
+export type AdvanceOrderItemRow = LineRef & {
   id: string;
   advance_order_id: string;
   product_id: string | null;
@@ -171,7 +190,7 @@ export type AdvanceOrderWithRelations = AdvanceOrderRow & {
   items: AdvanceOrderItemRow[];
 };
 
-export type CartItem = {
+export type CartItem = LineRef & {
   id: string;
   product_id: string | null;
   name: string;

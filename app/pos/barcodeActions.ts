@@ -12,6 +12,7 @@ export type ScannedProduct = {
   stock: number;
   barcode: string;
   category: string | null;
+  variant_id?: string | null;
 };
 
 /** Finds the active product for a scanned code (barcode first, then SKU). */
@@ -52,9 +53,11 @@ export async function lookupBarcode(code: string): Promise<ScannedProduct | null
         try { list = JSON.parse(list); } catch { list = []; }
       }
       if (!Array.isArray(list)) continue;
-      const v = list.find((x: any) => norm(x?.barcode) === clean);
+      const idx = list.findIndex((x: any) => norm(x?.barcode) === clean);
+      const v = list[idx];
       if (v) {
         return {
+          variant_id: String(v.id || `v${idx + 1}`),
           product_id: String(p.id),
           product_name: `${String(p.name || "")} (${String(v.name || "").trim()})`,
           description: p.description || null,

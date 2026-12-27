@@ -195,6 +195,7 @@ export default function AdminAnalyticsPage() {
 
   // Product-wise Excel: two sheets' worth of data in one - summary per product,
   // then every sold line. `scope` = current period filter, or all completed sales.
+  const lineName = (it: any) => `${it.snapshot_name || it.name || "Unknown"}${it.item_type === "service" ? " (Service)" : ""}`;
   const exportProductsExcel = (scope: "filtered" | "all") => {
     const sales = scope === "filtered" ? filteredSales : salesData;
     const byId = new Map(sales.map((s) => [s.id, s]));
@@ -205,7 +206,7 @@ export default function AdminAnalyticsPage() {
     }
     const summary = new Map<string, { qty: number; revenue: number; bills: Set<string> }>();
     lines.forEach((it) => {
-      const name = it.snapshot_name || it.name || "Unknown";
+      const name = lineName(it);
       const qty = Number(it.quantity ?? 1) || 1;
       const rev = qty * (Number(it.snapshot_price ?? it.price ?? 0) || 0);
       const e = summary.get(name) || { qty: 0, revenue: 0, bills: new Set<string>() };
@@ -228,7 +229,7 @@ export default function AdminAnalyticsPage() {
       const qty = Number(it.quantity ?? 1) || 1;
       rows.push([
         i + 1,
-        it.snapshot_name || it.name || "Unknown",
+        lineName(it),
         qty,
         o?.invoice_no || it.order_id,
         Math.round(qty * (Number(it.snapshot_price ?? it.price ?? 0) || 0) * 100) / 100,

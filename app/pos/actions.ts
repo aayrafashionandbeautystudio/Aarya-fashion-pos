@@ -5,7 +5,9 @@ import { dbStore } from "@/lib/dbStore";
 import type { ShopPrefs } from "@/lib/shopPrefs";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { validateCoupon } from "@/lib/services/couponService";
-import { Product, ProductVariant, OrderWithRelations, CartItem, Expense, PaymentMode, Category, AdvanceOrderWithRelations, AdvanceOrderStatus } from "@/lib/types";
+import { serviceStore, type ServiceInput } from "@/lib/services/serviceStore";
+import type { CouponRow } from "@/lib/couponRules";
+import { LineRef, Product, ProductVariant, OrderWithRelations, CartItem, Expense, PaymentMode, Category, AdvanceOrderWithRelations, AdvanceOrderStatus } from "@/lib/types";
 
 // Helper to serialize Date objects from Postgres to strings
 function serialize<T>(data: T): T {
@@ -118,6 +120,41 @@ export async function renameCategory(id: string, name: string): Promise<Category
 
 export async function removeCategory(id: string): Promise<void> {
   return await dbStore.deleteCategory(id);
+}
+
+// Services. Errors come back as text, because thrown messages are hidden from the browser in production.
+type Saved<T = null> = { data: T; error: null } | { data: null; error: string };
+
+const attempt = async <T>(work: () => Promise<T>): Promise<Saved<T>> => {
+  try {
+    return { data: serialize(await work()), error: null };
+  } catch (e: any) {
+    return { data: null, error: e?.message || 'Could not save. Try again.' };
+  }
+};
+
+export async function fetchServices() {
+  return serialize(await serviceStore.list());
+}
+
+export async function saveService(id: string | null, input: ServiceInput) {
+  return attempt(() => serviceStore.save(id, input));
+}
+
+export async function removeService(id: string) {
+  return attempt(async () => (await serviceStore.remove(id), true));
+}
+
+export async function createServiceCategory(name: string) {
+  return attempt(async () => (await serviceStore.addCategory(name), true));
+}
+
+export async function renameServiceCategory(id: string, name: string) {
+  return attempt(async () => (await serviceStore.renameCategory(id, name), true));
+}
+
+export async function removeServiceCategory(id: string) {
+  return attempt(async () => (await serviceStore.removeCategory(id), true));
 }
 
 // Products
@@ -268,10 +305,13 @@ export async function submitOrder(payload: {
   referenceNumber?: string | null;
   creditDueDate?: string | null;
   upiVia?: string | null;
-}): Promise<{ orderId: string; id?: string; invoiceNo?: string }> {
-  const result = await dbStore.submitOrder(payload);
-  await recordCouponUse(payload.couponCode);
-  return result;
+}): Promise<{ orderId: string; id?: string; invoiceNo?: string; warning?: string; error?: string }> {
+  try {
+    return await withCoupon(payload, () => dbStore.submitOrder(payload));
+  } catch (e: any) {
+    console.error('submitOrder failed:', e);
+    return { orderId: '', error: e?.message || String(e) };
+  }
 }
 
 export async function removeOrder(id: string): Promise<void> {
@@ -348,17 +388,20 @@ export async function createAdvanceOrder(payload: {
   depositSplitCash?: number;
   depositSplitGpay?: number;
   deliveryFee?: number;
-  items: {
+  items: (LineRef & {
     product_id: string | null;
     snapshot_name: string;
     snapshot_desc: string | null;
     snapshot_price: number;
     quantity: number;
-  }[];
-}): Promise<{ advanceOrderId: string }> {
-  const result = await dbStore.createAdvanceOrder(payload);
-  await recordCouponUse(payload.couponCode);
-  return result;
+  })[];
+}): Promise<{ advanceOrderId: string; error?: string }> {
+  try {
+    return await withCoupon(payload, () => dbStore.createAdvanceOrder(payload));
+  } catch (e: any) {
+    console.error('createAdvanceOrder failed:', e);
+    return { advanceOrderId: '', error: e?.message || String(e) };
+  }
 }
 
 export async function setAdvanceOrderStatus(id: string, status: AdvanceOrderStatus): Promise<void> {
@@ -415,7 +458,7 @@ export async function finalizeAdvanceOrder(payload: {
   couponCode?: string | null;
   splitCash?: number;
   splitGpay?: number;
-}): Promise<{ orderId: string; error?: string }> {
+}): Promise<{ orderId: string; warning?: string; error?: string }> {
   try {
     return await dbStore.finalizeAdvanceOrder(payload);
   } catch (e: any) {
@@ -438,18 +481,66 @@ const friendlyCouponError = (err: any, fallback: string) => {
   return msg || fallback;
 };
 
-/** Counts one redemption of a coupon (called after a bill is saved). Never throws. */
-async function recordCouponUse(code?: string | null) {
-  const clean = (code || '').trim();
-  if (!clean || !isSupabaseConfigured) return;
-  try {
-    const { data } = await supabase.from('coupons').select('id, usage_count').ilike('code', clean).limit(1);
-    const row = data?.[0];
-    if (!row) return;
-    await supabase.from('coupons').update({ usage_count: Number(row.usage_count || 0) + 1 }).eq('id', row.id);
-  } catch (err) {
-    console.error('Failed to record coupon use:', err);
+/** Adds one use of a coupon, or gives it back. False when its limit is reached. */
+async function countCouponUse(code: string, step: 1 | -1): Promise<boolean> {
+  const { data, error } = await supabase.rpc('count_coupon_use', { p_code: code, p_step: step });
+  if (!error) return Boolean(data);
+  if (error.code !== 'PGRST202' && error.code !== '42883') throw new Error(error.message);
+  // Database not updated yet (supabase_services_migration.sql): count without the lock.
+  const { data: rows } = await supabase.from('coupons').select('id, code, usage_count').ilike('code', code);
+  const row = rows?.find((r: any) => String(r.code).toUpperCase() === code.toUpperCase());
+  if (!row) return false;
+  await supabase
+    .from('coupons')
+    .update({ usage_count: Math.max(0, Number(row.usage_count || 0) + step) })
+    .eq('id', row.id);
+  return true;
+}
+
+/** Checks the bill's coupon again and counts its use, giving the use back if the bill is not saved. */
+async function withCoupon<T>(
+  bill: {
+    couponCode?: string | null;
+    couponDiscountAmount?: number;
+    customerPhone: string;
+    items: { price?: number; qty?: number; snapshot_price?: number; quantity?: number }[];
+  },
+  save: () => Promise<T>,
+): Promise<T> {
+  const code = (bill.couponCode || '').trim();
+  if (!code || !isSupabaseConfigured) return save();
+
+  const subtotal = bill.items.reduce(
+    (sum, i) => sum + Number(i.price ?? i.snapshot_price ?? 0) * Number(i.qty ?? i.quantity ?? 0),
+    0,
+  );
+  const { data: coupon, error } = await validateCoupon(code, Math.round(subtotal * 100) / 100, bill.customerPhone);
+  if (!coupon) throw new Error(`Coupon ${code}: ${error}`);
+  if (Math.abs(coupon.discount - Number(bill.couponDiscountAmount || 0)) > 0.01) {
+    throw new Error(`Coupon ${code} has changed. Remove it and apply it again.`);
   }
+  if (!(await countCouponUse(code, 1))) throw new Error(`Coupon ${code}: Coupon usage limit has been reached`);
+  try {
+    return await save();
+  } catch (e) {
+    await countCouponUse(code, -1).catch((err) => console.error('Could not give back the coupon use:', err));
+    throw e;
+  }
+}
+
+/** Switched-on coupons for the billing panel, with the reason when the list cannot be loaded. */
+export async function fetchBillingCoupons(): Promise<{ coupons: CouponRow[]; error: string | null }> {
+  if (!isSupabaseConfigured) return { coupons: [], error: 'Database not connected' };
+  const { data, error } = await supabase
+    .from('coupons')
+    .select('*')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error('Failed to fetch billing coupons:', error);
+    return { coupons: [], error: 'Could not load coupons. Try again.' };
+  }
+  return { coupons: serialize((data || []) as CouponRow[]), error: null };
 }
 
 /** Logs a WhatsApp send. With a phone, the number is remembered for "sent only" coupons. */
