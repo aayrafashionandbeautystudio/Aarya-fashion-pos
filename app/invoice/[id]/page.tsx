@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import { dbStore } from "@/lib/dbStore";
+import { DEFAULT_SHOP_PROFILE } from "@/lib/brand";
+import { linkPreview } from "@/lib/linkPreview";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 import { InvoiceActions } from "./InvoiceActions";
@@ -6,6 +10,20 @@ import { getOrderTotals, numberToWords } from "@/lib/orderTotals";
 import PrintableReceipt from "@/app/components/PrintableReceipt";
 
 export const dynamic = "force-dynamic";
+
+/** The preview card names the shop only, so a forwarded link shows no customer or bill details. */
+export async function generateMetadata(): Promise<Metadata> {
+  let shop = DEFAULT_SHOP_PROFILE.name;
+  if (isSupabaseConfigured) {
+    try {
+      const { data } = await supabase.from("store_settings").select("name").eq("id", 1).maybeSingle();
+      shop = data?.name || shop;
+    } catch {
+      // keep the default name
+    }
+  }
+  return { ...linkPreview(`Invoice · ${shop}`, `View and download your bill from ${shop}`), robots: { index: false } };
+}
 
 
 

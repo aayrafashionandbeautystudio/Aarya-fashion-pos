@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { DEFAULT_SHOP_PROFILE } from "@/lib/brand";
 import { shopToday } from "@/lib/shopDate";
+import { linkPreview } from "@/lib/linkPreview";
 import CouponView, { type CouponCardData } from "./CouponView";
 
 export const dynamic = "force-dynamic";
@@ -63,10 +64,8 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   const [shop, coupon] = await Promise.all([loadShop(), loadCoupon(code)]);
   const title = coupon ? `${coupon.percentage}% OFF · ${shop.name}` : `Coupon · ${shop.name}`;
   return {
-    title,
-    description: coupon ? `Your exclusive coupon ${coupon.code} from ${shop.name}` : undefined,
+    ...linkPreview(title, coupon ? `Your exclusive coupon ${coupon.code} from ${shop.name}` : `Coupon from ${shop.name}`),
     robots: { index: false },
-    openGraph: { title, images: ["/icon.png"] },
   };
 }
 

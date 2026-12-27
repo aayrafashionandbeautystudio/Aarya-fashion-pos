@@ -22,6 +22,7 @@ The browser tab and installed-app icons, and a separate wide logo for invoices, 
 | --- | --- | --- |
 | `public/logo.png` | 640 × 640 | Login screen, default shop logo |
 | `public/logo-print.png` (optional, not added) | about 950 × 330, dark on white | A4/A5 invoice and advance receipt, sidebar wordmark |
+| `public/link-preview.jpg` | 1200 × 630, under 300 KB | Picture above bill, coupon and payment links in WhatsApp |
 | `public/icon.png` and `app/icon.png` | 512 × 512 | Browser tab, installed app, and sidebar or coupon if no logo is uploaded |
 | `public/icon-maskable.png` | 512 × 512, with margin | Installed app on Android |
 | `public/apple-touch-icon.png` | 180 × 180 | Installed app on iPhone and iPad |
