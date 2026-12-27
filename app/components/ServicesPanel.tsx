@@ -56,7 +56,7 @@ export default function ServicesPanel({
   const head = "px-2 sm:px-4 py-3 text-[11px] sm:whitespace-nowrap font-black text-black uppercase tracking-wider";
 
   return (
-    <div className="mx-auto w-full max-w-[700px] bg-white border border-black/10 rounded-2xl shadow-sm overflow-hidden">
+    <div className="w-full bg-white border border-black/10 rounded-2xl shadow-sm overflow-hidden">
       <div className="flex flex-col sm:flex-row sm:items-end gap-3 p-4 border-b border-black/10">
         <label className="block sm:w-64">
           <span className={caption}>Search Service</span>
@@ -79,10 +79,10 @@ export default function ServicesPanel({
         <table aria-label="Services" className="w-full text-left border-collapse">
           <thead className="border-b border-black/10">
             <tr>
-              <th className={`${head} sm:w-[40%]`}>Service</th>
-              <th className={`${head} sm:w-[20%]`}>Category</th>
-              <th className={`${head} sm:w-[20%] text-right`}>Selling Price</th>
-              <th className={`${head} sm:w-[20%] text-right`}>Actions</th>
+              <th className={`${head} sm:w-[34%]`}>Service</th>
+              <th className={`${head} sm:w-[22%]`}>Category</th>
+              <th className={`${head} sm:w-[22%] text-right sm:text-left`}>Selling Price</th>
+              <th className={`${head} sm:w-[22%] text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-black/5">
@@ -92,7 +92,7 @@ export default function ServicesPanel({
                 <td className={cell}>
                   <span className="inline-block rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#8A6A1E]">{s.category || "None"}</span>
                 </td>
-                <td className={`${cell} text-right text-sm font-black text-[#7A1838] whitespace-nowrap`}>
+                <td className={`${cell} text-right sm:text-left text-sm font-black text-[#7A1838] whitespace-nowrap`}>
                   ₹{s.selling_price.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                 </td>
                 <td className={cell}>
