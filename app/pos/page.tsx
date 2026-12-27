@@ -68,6 +68,7 @@ import {
   ScanBarcode,
   Settings,
   Bell,
+  Scissors,
   BarChart3,
   CheckCircle2,
 } from "lucide-react";
@@ -97,11 +98,22 @@ import {
   removeAdvanceOrder,
   finalizeAdvanceOrder,
   setAdvanceOrderStatus,
+  fetchServices,
+  removeService,
+  createServiceCategory,
+  renameServiceCategory,
+  removeServiceCategory,
 } from "@/app/pos/actions";
 import { toast } from "@/lib/toast";
-import { Product, ProductVariant, Expense, Category, AdvanceOrderWithRelations, AdvanceOrderStatus } from "@/lib/types";
+import { LineRef, Product, ProductVariant, Service, ServiceCategory, Expense, Category, AdvanceOrderWithRelations, AdvanceOrderStatus } from "@/lib/types";
 import StoreSettings from "@/app/components/StoreSettings";
 import { DEFAULT_PREFS, getPrefs, PREFS_EVENT, type ShopPrefs } from "@/lib/shopPrefs";
+import CataloguePicker, { type CatalogueEntry, type CataloguePick } from "@/app/components/CataloguePicker";
+import CouponBox from "@/app/components/CouponBox";
+import KindTabs, { type ItemKind } from "@/app/components/KindTabs";
+import ServiceFormModal from "@/app/components/ServiceFormModal";
+import ServicesPanel from "@/app/components/ServicesPanel";
+import { couponDiscountFor } from "@/lib/couponRules";
 import Coupons from "@/app/components/Coupons";
 import OutstandingCredits from "@/app/components/OutstandingCredits";
 import LowStockAlarmModal from "@/app/components/LowStockAlarmModal";
@@ -210,6 +222,7 @@ type CatalogItem = {
   nameTa?: string;
   variants?: ProductVariant[];
   showInBilling?: boolean;
+  variantId?: string; // set on billing-only entries expanded from a variant
   variantName?: string; // set on billing-only entries expanded from a variant
   baseId?: string; // billing-only entries: the catalog id of the parent product
   createdAt?: string;
@@ -236,13 +249,23 @@ const pfHint = "text-[9px] text-black/45 font-semibold mt-1";
 const newVariantId = () =>
   `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-type OrderItem = {
+type OrderItem = LineRef & {
   id: string;
   name: string;
   desc: string;
   price: number;
   qty: number;
   product_id?: string | null;
+};
+
+type ItemSale = { key: string; name: string; isService: boolean; revenue: number; qty: number };
+
+const addItemSale = (sales: Record<string, ItemSale>, item: OrderItem) => {
+  const isService = item.item_type === "service";
+  const key = `${isService ? "service" : "product"}:${item.name}`;
+  sales[key] ??= { key, name: item.name, isService, revenue: 0, qty: 0 };
+  sales[key].revenue += item.price * item.qty;
+  sales[key].qty += item.qty;
 };
 
 type CompletedOrder = {
@@ -293,6 +316,56 @@ type CompletedOrder = {
   due_date?: string | null;
   bill_date?: string;
   created_at?: string;
+};
+
+const SalesTable = ({ label, sales, search, totalRevenue }: { label: "Product" | "Service"; sales: ItemSale[]; search: string; totalRevenue: number }) => {
+  const rows = sales
+    .filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => b.revenue - a.revenue);
+  if (rows.length === 0) {
+    return (
+      <div className="text-center text-black text-sm font-semibold py-12">
+        {sales.length === 0 ? `No ${label.toLowerCase()}s sold in this period.` : `No matching ${label.toLowerCase()}s found.`}
+      </div>
+    );
+  }
+  const th = "p-3 text-[10px] font-black text-black uppercase tracking-wider";
+  return (
+    <div className="overflow-x-auto">
+      <table aria-label={`${label} sales`} className="w-full text-left border-collapse">
+        <thead>
+          <tr className="border-b border-black/10">
+            <th className={th}>Rank</th>
+            <th className={th}>{label} Name</th>
+            <th className={`${th} text-right`}>Qty Sold</th>
+            <th className={`${th} text-right`}>Revenue</th>
+            <th className={th}>Market Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((item, idx) => {
+            const share = totalRevenue > 0 ? (item.revenue / totalRevenue) * 100 : 0;
+            return (
+              <tr key={item.key} className="text-black">
+                <td className="p-3 text-xs font-black">{idx + 1}</td>
+                <td className="p-3 text-xs font-bold">{item.name}</td>
+                <td className="p-3 text-xs font-bold text-right">{item.qty} {item.isService ? "nos" : "pcs"}</td>
+                <td className="p-3 text-xs font-black text-shop text-right">₹{item.revenue.toLocaleString()}</td>
+                <td className="p-3 w-1/4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 h-2 bg-[#F3F4F6] rounded-full overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-[#7A1838] to-[#D4AF37] rounded-full" style={{ width: `${share}%` }} />
+                    </div>
+                    <span className="text-[10px] font-bold w-8">{share.toFixed(1)}%</span>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 };
 
 const SearchableItemInput = ({
@@ -486,7 +559,6 @@ export default function POSBilling() {
   const [showPasscode, setShowPasscode] = useState<boolean>(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
 
-  const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [, setProfileVersion] = useState(0);
   // Show the saved logo and shop details as soon as they arrive, without reloading the page.
   useEffect(() => {
@@ -505,7 +577,7 @@ export default function POSBilling() {
   const [adjustVariantId, setAdjustVariantId] = useState<string | null>(null);
   const [showStockAlertSettings, setShowStockAlertSettings] = useState(false);
   const [couponCodeInput, setCouponCodeInput] = useState<string>("");
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; percentage: number; discountAmount: number } | null>(null);
+  const [chosenCoupon, setChosenCoupon] = useState<{ code: string; percentage: number; minOrder: number } | null>(null);
   const [couponValidationMessage, setCouponValidationMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isValidatingCoupon, setIsValidatingCoupon] = useState<boolean>(false);
   const [alarmDismissed, setAlarmDismissed] = useState<boolean>(false);
@@ -612,6 +684,14 @@ export default function POSBilling() {
   const [pendingBarcode, setPendingBarcode] = useState<string | null>(null);
   const [externalScannedCode, setExternalScannedCode] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>([]);
+  const [servicesProblem, setServicesProblem] = useState<string | null>(null);
+  const [inventoryKind, setInventoryKind] = useState<ItemKind>("products");
+  const [categoryKind, setCategoryKind] = useState<ItemKind>("products");
+  // undefined: form closed, null: adding, a service: editing it
+  const [serviceForm, setServiceForm] = useState<Service | null | undefined>(undefined);
+  const [showCatalogue, setShowCatalogue] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Modal States
@@ -844,6 +924,21 @@ export default function POSBilling() {
     };
   };
 
+  const refreshServices = async () => {
+    try {
+      const data = await fetchServices();
+      setServices(data.services);
+      setServiceCategories(data.categories);
+      setServicesProblem(
+        data.setupNeeded
+          ? "Services need a one-time database update. Run supabase_services_migration.sql in the Supabase SQL Editor, then refresh."
+          : data.error && `Could not load services: ${data.error}`,
+      );
+    } catch {
+      setServicesProblem("Could not load services. Check the connection and refresh.");
+    }
+  };
+
   const fetchData = async () => {
     setIsRefreshing(true);
     try {
@@ -853,6 +948,7 @@ export default function POSBilling() {
         fetchExpenses(),
         fetchCategories(),
         fetchAdvanceOrders(),
+        refreshServices(),
       ]);
       setAdvanceOrders(
         advanceData.map((a) => ({
@@ -894,6 +990,7 @@ export default function POSBilling() {
               desc: i.snapshot_name === "Custom Item" ? "Custom" : "",
               price: Number(i.snapshot_price) || 0,
               qty: Number(i.quantity) || 0,
+              item_type: i.item_type,
             })),
             subtotal: Number(o.subtotal) || 0,
             discount: Number(o.discount_amount) || 0,
@@ -1085,10 +1182,6 @@ export default function POSBilling() {
     null,
   );
 
-  const [activeCatalogRowId, setActiveCatalogRowId] = useState<string | null>(
-    null,
-  );
-  const [catalogSearch, setCatalogSearch] = useState("");
   const [catalogTargetRowId, setCatalogTargetRowId] = useState<string | null>(
     null,
   );
@@ -1121,57 +1214,8 @@ export default function POSBilling() {
   const [advStartDate, setAdvStartDate] = useState<string>("");
   const [advEndDate, setAdvEndDate] = useState<string>("");
 
-  const [selectedCoupon, setSelectedCoupon] = useState<string>("none");
-  const coupons = [
-    { code: "none", label: "No Coupon", type: "fixed", value: 0 },
-    {
-      code: "WELCOME10",
-      label: "WELCOME10 (10% Off)",
-      type: "percent",
-      value: 10,
-    },
-    {
-      code: "SUPERPOS",
-      label: "SUPERPOS (₹100 Off)",
-      type: "fixed",
-      value: 100,
-    },
-    {
-      code: "FESTIVE15",
-      label: "FESTIVE15 (15% Off)",
-      type: "percent",
-      value: 15,
-    },
-  ];
-
-  const handleCouponChange = (code: string) => {
-    setSelectedCoupon(code);
-    const coupon = coupons.find((c) => c.code === code);
-    if (coupon) {
-      setDiscountType(coupon.type as "fixed" | "percent");
-      setDiscountValue(coupon.value);
-    }
-  };
-
-  const getCouponCodeForOrder = (order: CompletedOrder) => {
-    if (order.discount === 0) return "NONE";
-    const matched = coupons.find((c) => {
-      if (c.code === "none") return false;
-      if (order.discountType && order.discountValue) {
-        const typeMatches =
-          c.type === (order.discountType === "PERCENT" ? "percent" : "fixed");
-        const valMatches = c.value === order.discountValue;
-        return typeMatches && valMatches;
-      }
-      if (c.type === "fixed") {
-        return c.value === order.discount;
-      } else {
-        const calculated = order.subtotal * (c.value / 100);
-        return Math.abs(calculated - order.discount) < 2;
-      }
-    });
-    return matched ? matched.code.toUpperCase() : "PROMO";
-  };
+  const getCouponCodeForOrder = (order: CompletedOrder) =>
+    String((order as { coupon_code?: string | null }).coupon_code || "").toUpperCase();
 
   const addItem = () => {
     setItems([
@@ -1298,23 +1342,58 @@ export default function POSBilling() {
     [orders],
   );
 
-  const handleScannedItem = (scanned: ScannedItemPayload) => {
-    setItems((prev) => {
-      const existing = prev.findIndex((i) => i.product_id === scanned.product_id && i.name === scanned.product_name);
-      if (existing >= 0) {
-        return prev.map((i, idx) => (idx === existing ? { ...i, qty: (Number(i.qty) || 0) + 1 } : i));
+  // Add lines to the bill: an item already there gets more quantity, others fill empty rows or go at the end.
+  const addLinesToBill = (lines: Omit<OrderItem, "id">[]) => {
+    const isSame = (a: Omit<OrderItem, "id">, b: OrderItem) => {
+      if (a.item_type === "service" || b.item_type === "service") {
+        return a.item_type === b.item_type && a.service_id === b.service_id;
       }
-      const line: OrderItem = {
-        id: Math.random().toString(),
+      if (!a.product_id || a.product_id !== b.product_id) return false;
+      return a.variant_id || b.variant_id ? a.variant_id === b.variant_id : true;
+    };
+    setItems((prev) => {
+      const next = [...prev];
+      for (const line of lines) {
+        const at = next.findIndex((i) => isSame(line, i));
+        if (at >= 0) {
+          next[at] = { ...next[at], qty: (Number(next[at].qty) || 0) + line.qty };
+          continue;
+        }
+        const empty = next.findIndex((i) => !i.name.trim() && !i.product_id && !i.service_id && !Number(i.price));
+        if (empty >= 0) next[empty] = { ...line, id: next[empty].id };
+        else next.push({ ...line, id: Math.random().toString() });
+      }
+      return next;
+    });
+  };
+
+  const handleScannedItem = (scanned: ScannedItemPayload) =>
+    addLinesToBill([
+      {
         name: scanned.product_name,
         desc: scanned.description || "",
         price: scanned.price,
         qty: 1,
         product_id: scanned.product_id,
-      };
-      const empty = prev.findIndex((i) => !i.name.trim() && !i.product_id && !Number(i.price));
-      return empty >= 0 ? prev.map((i, idx) => (idx === empty ? { ...line, id: i.id } : i)) : [...prev, line];
-    });
+        variant_id: scanned.variant_id || null,
+        item_type: "product",
+      },
+    ]);
+
+  const addPicksToBill = (picks: CataloguePick[]) => {
+    addLinesToBill(
+      picks.map(({ entry, qty }) => ({
+        name: entry.name,
+        desc: entry.desc || "",
+        price: entry.price,
+        qty,
+        product_id: entry.kind === "products" ? entry.productId : null,
+        variant_id: entry.variantId || null,
+        service_id: entry.serviceId || null,
+        item_type: entry.kind === "services" ? "service" : "product",
+      })),
+    );
+    setShowCatalogue(false);
   };
 
   const handleOffTabScan = React.useCallback((code: string) => setPendingBarcode(code), []);
@@ -1326,6 +1405,7 @@ export default function POSBilling() {
     setItems([
       { id: Math.random().toString(), name: "", desc: "", price: 0, qty: 1 },
     ]);
+    handleRemoveCoupon();
   };
 
   const resetCatalogForm = () => {
@@ -1386,23 +1466,37 @@ export default function POSBilling() {
     }
   };
 
+  const managedCategories: { id: string; name: string }[] = categoryKind === "services" ? serviceCategories : categories;
+
+  const openCategoryManager = (kind: ItemKind) => {
+    setCategoryKind(kind);
+    setNewCategoryName("");
+    setEditingCategoryId(null);
+    setEditCategoryName("");
+    setShowCategoryModal(true);
+  };
+
   const handleAddCategory = async () => {
     const name = newCategoryName.trim();
     if (!name) {
       alert("Please enter a category name.");
       return;
     }
-    if (
-      categories.some((c) => c.name.toLowerCase() === name.toLowerCase())
-    ) {
+    if (managedCategories.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
       alert("That category already exists.");
       return;
     }
     setIsSavingCategory(true);
     try {
-      await createCategory(name);
+      if (categoryKind === "services") {
+        const { error } = await createServiceCategory(name);
+        if (error) return alert(error);
+        await refreshServices();
+      } else {
+        await createCategory(name);
+        await refreshCategories();
+      }
       setNewCategoryName("");
-      await refreshCategories();
     } catch (err) {
       console.error("Failed to add category:", err);
       alert("Could not add the category. Please try again.");
@@ -1420,14 +1514,20 @@ export default function POSBilling() {
     }
     setIsSavingCategory(true);
     try {
-      await renameCategory(editingCategoryId, name);
+      if (categoryKind === "services") {
+        const { error } = await renameServiceCategory(editingCategoryId, name);
+        if (error) return alert(error);
+        await refreshServices();
+      } else {
+        await renameCategory(editingCategoryId, name);
+        // Renaming also updates products, so refresh both lists.
+        await Promise.all([
+          refreshCategories(),
+          fetchProducts().then((data) => setCatalog(data.map(productToCatalogItem))),
+        ]);
+      }
       setEditingCategoryId(null);
       setEditCategoryName("");
-      // Renaming also updates products, so refresh both lists.
-      await Promise.all([
-        refreshCategories(),
-        fetchProducts().then((data) => setCatalog(data.map(productToCatalogItem))),
-      ]);
     } catch (err) {
       console.error("Failed to rename category:", err);
       alert("Could not rename the category. Please try again.");
@@ -1436,19 +1536,37 @@ export default function POSBilling() {
     }
   };
 
-  const handleDeleteCategory = async (cat: Category) => {
+  const handleDeleteCategory = async (cat: { id: string; name: string }) => {
+    const isService = categoryKind === "services";
     if (
       !window.confirm(
-        `Delete category "${cat.name}"? Products already using it keep their category name.`,
+        `Delete category "${cat.name}"? ${isService ? "Services" : "Products"} already using it keep their category name.`,
       )
     )
       return;
     try {
-      await removeCategory(cat.id);
-      await refreshCategories();
+      if (isService) {
+        const { error } = await removeServiceCategory(cat.id);
+        if (error) return alert(error);
+        await refreshServices();
+      } else {
+        await removeCategory(cat.id);
+        await refreshCategories();
+      }
     } catch (err) {
       console.error("Failed to delete category:", err);
       alert("Could not delete the category. Please try again.");
+    }
+  };
+
+  const handleDeleteService = async (service: Service) => {
+    if (!window.confirm(`Delete the service "${service.name}"? Past bills keep it.`)) return;
+    try {
+      const { error } = await removeService(service.id);
+      if (error) return alert(error);
+      await refreshServices();
+    } catch {
+      alert("Could not delete the service. Please try again.");
     }
   };
 
@@ -1651,6 +1769,14 @@ export default function POSBilling() {
     setCatalog((prev) => prev.filter((c) => c.id !== id));
   };
 
+  // The discount always follows the current items, and pauses while the bill is under the coupon's minimum.
+  const itemsTotal = Math.round(items.reduce((sum, i) => sum + (Number(i.price) || 0) * (Number(i.qty) || 0), 0) * 100) / 100;
+  const couponShortfall = chosenCoupon ? Math.max(0, Math.round((chosenCoupon.minOrder - itemsTotal) * 100) / 100) : 0;
+  const appliedCoupon =
+    chosenCoupon && couponShortfall === 0
+      ? { ...chosenCoupon, discountAmount: couponDiscountFor(chosenCoupon.percentage, itemsTotal) }
+      : null;
+
   const currentBillTotals = calculateBillTotals({
     items,
     discountType: discountType === "percent" ? "PERCENT" : "FIXED",
@@ -1673,27 +1799,18 @@ export default function POSBilling() {
   const sgstAmount = currentBillTotals.sgst;
   const grandTotal = currentBillTotals.grandTotal;
 
-  const handleApplyCoupon = async () => {
-    if (!couponCodeInput.trim()) return;
+  const handleApplyCoupon = async (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code || isValidatingCoupon) return;
+    setCouponCodeInput(code);
     setIsValidatingCoupon(true);
     setCouponValidationMessage(null);
     try {
-      const res = await checkCoupon(couponCodeInput.trim(), subtotal, customerPhone);
-      if (res && res.data) {
-        setAppliedCoupon({
-          code: res.data.code,
-          percentage: res.data.percentage,
-          discountAmount: res.data.discount,
-        });
-        setCouponValidationMessage({
-          type: 'success',
-          text: `Applied ${res.data.percentage}% off (-₹${res.data.discount.toFixed(2)})`,
-        });
+      const { data, error } = await checkCoupon(code, itemsTotal, customerPhone);
+      if (data) {
+        setChosenCoupon({ code: data.code, percentage: data.percentage, minOrder: data.minOrder });
       } else {
-        setCouponValidationMessage({
-          type: 'error',
-          text: res?.error || 'Invalid or expired coupon',
-        });
+        setCouponValidationMessage({ type: 'error', text: error || 'Invalid coupon' });
       }
     } catch (err: any) {
       setCouponValidationMessage({ type: 'error', text: err?.message || 'Error validating coupon' });
@@ -1703,7 +1820,7 @@ export default function POSBilling() {
   };
 
   const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
+    setChosenCoupon(null);
     setCouponCodeInput("");
     setCouponValidationMessage(null);
   };
@@ -1722,6 +1839,11 @@ export default function POSBilling() {
   // Money figures for a product: with variants they come from each size / colour, not the product row.
   const variantPrice = (p: CatalogItem, v: ProductVariant) => Number(v.price ?? p.price ?? 0);
   const variantCost = (p: CatalogItem, v: ProductVariant) => Number(v.cost ?? p.purchasePrice ?? 0);
+  // With sizes / colours the total is always their sum, never the figure stored on the product.
+  const productStock = (p: CatalogItem) =>
+    p.variants && p.variants.length > 0
+      ? p.variants.reduce((n, v) => n + Math.max(0, v.stock), 0)
+      : Number(p.stockQuantity ?? 0);
   const productStockValue = (p: CatalogItem) =>
     p.variants && p.variants.length > 0
       ? p.variants.reduce((n, v) => n + Math.max(0, v.stock) * variantPrice(p, v), 0)
@@ -1854,7 +1976,7 @@ export default function POSBilling() {
       if (customerPhone.length === 10 && customerBirthday) {
         void saveCustomerBirthday({ phone: customerPhone, name: customerName, birthDate: customerBirthday });
       }
-      await createAdvanceOrder({
+      const saved = await createAdvanceOrder({
         advanceOrderId: advId,
         customerName: customerName || "Guest",
         customerPhone,
@@ -1880,12 +2002,19 @@ export default function POSBilling() {
         deliveryFee: Number(deliveryFee) || 0,
         items: items.map((i) => ({
           product_id: i.product_id || null,
+          item_type: i.item_type,
+          service_id: i.service_id || null,
+          variant_id: i.variant_id || null,
           snapshot_name: i.name,
           snapshot_desc: i.desc || null,
           snapshot_price: i.price,
           quantity: i.qty,
         })),
       });
+      if (saved.error) {
+        alert(`The advance order was not saved. ${saved.error}`);
+        return;
+      }
 
       // Capture receipt details before clearing the form.
       const receiptCustomerName = customerName || "Guest";
@@ -1912,6 +2041,7 @@ export default function POSBilling() {
       setCustomerBirthday("");
       setUpiVia("Counter QR");
       setDiscountValue(0);
+      handleRemoveCoupon();
       setDeliveryFee(0);
       setCashReceived(0);
       setSplitCash(0);
@@ -2007,6 +2137,7 @@ export default function POSBilling() {
       const advItems = selectedAdvance.items.map((i, idx) => ({
         id: `oi-${invoiceId}-${idx}`,
         product_id: i.product_id || null,
+        item_type: i.item_type,
         name: i.snapshot_name,
         snapshot_name: i.snapshot_name,
         desc: i.snapshot_desc || "",
@@ -2034,6 +2165,7 @@ export default function POSBilling() {
         billDate: nowIso,
       });
       if (finalizeResult?.error) throw new Error(finalizeResult.error);
+      if (finalizeResult?.warning) alert(finalizeResult.warning);
 
       const mappedOrder: any = normalizeOrder({
         id: invoiceId,
@@ -2264,7 +2396,7 @@ export default function POSBilling() {
       if (customerPhone.length === 10 && customerBirthday) {
         void saveCustomerBirthday({ phone: customerPhone, name: customerName, birthDate: customerBirthday });
       }
-      const { orderId: newOrderId, id: dbUuid } = await submitOrder({
+      const saved = await submitOrder({
         orderId: `INV-${new Date().getFullYear()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`,
         customerName: customerName || "Guest",
         customerPhone: customerPhone,
@@ -2275,6 +2407,9 @@ export default function POSBilling() {
         items: itemsToSave.map((i) => ({
           id: i.id,
           product_id: i.product_id || null,
+          item_type: i.item_type,
+          service_id: i.service_id || null,
+          variant_id: i.variant_id || null,
           name: i.name,
           desc: i.desc,
           price: i.price,
@@ -2298,6 +2433,12 @@ export default function POSBilling() {
         manualDiscountAmount: localTotals.manualDiscount,
         couponDiscountAmount: localTotals.couponDiscount,
       });
+      if (saved.error) {
+        alert(`The bill was not saved. ${saved.error}`);
+        return null;
+      }
+      if (saved.warning) alert(saved.warning);
+      const { orderId: newOrderId, id: dbUuid } = saved;
 
       // Construct mappedOrder directly in memory to respond with ZERO blocking delay
       const mappedOrder: any = normalizeOrder({
@@ -2321,6 +2462,7 @@ export default function POSBilling() {
           desc: i.name === "Custom Item" ? "Custom" : (i.desc || ""),
           price: Number(i.price) || 0,
           snapshot_price: Number(i.price) || 0,
+          item_type: i.item_type,
           qty: Number(i.qty) || 0,
           quantity: Number(i.qty) || 0,
         })),
@@ -2329,6 +2471,7 @@ export default function POSBilling() {
         discount_amount: Number(localCalculatedDiscount) || 0,
         manualDiscount: localTotals.manualDiscount,
         couponDiscount: localTotals.couponDiscount,
+        coupon_code: appliedCoupon?.code || null,
         tax_mode: taxMode,
         split_cash: splitCashVal,
         split_gpay: splitGpayVal,
@@ -2383,6 +2526,7 @@ export default function POSBilling() {
       setCustomOrderDate(shopToday());
       setItems([{ id: "1", name: "", desc: "", price: 0, qty: 1 }]);
       setDiscountValue(0);
+      handleRemoveCoupon();
       setDeliveryFee(0);
       setCashReceived(0);
       setSplitCash(0);
@@ -3082,17 +3226,11 @@ export default function POSBilling() {
     );
 
     // Top items by revenue in analyticsFilteredOrders
-    const itemSales: Record<
-      string,
-      { name: string; revenue: number; qty: number }
-    > = {};
+    const itemSales: Record<string, ItemSale> = {};
     analyticsFilteredOrders.forEach((order) => {
       order.items.forEach((item) => {
         if (!item.name || item.name.startsWith("GST (")) return;
-        if (!itemSales[item.name])
-          itemSales[item.name] = { name: item.name, revenue: 0, qty: 0 };
-        itemSales[item.name].revenue += item.price * item.qty;
-        itemSales[item.name].qty += item.qty;
+        addItemSale(itemSales, item);
       });
     });
     const topItems = Object.values(itemSales)
@@ -3242,17 +3380,11 @@ export default function POSBilling() {
     );
 
     // Today's top items
-    const todayItemSales: Record<
-      string,
-      { name: string; revenue: number; qty: number }
-    > = {};
+    const todayItemSales: Record<string, ItemSale> = {};
     todayOrders.forEach((order) => {
       order.items.forEach((item) => {
         if (!item.name || item.name.startsWith("GST (")) return;
-        if (!todayItemSales[item.name])
-          todayItemSales[item.name] = { name: item.name, revenue: 0, qty: 0 };
-        todayItemSales[item.name].revenue += item.price * item.qty;
-        todayItemSales[item.name].qty += item.qty;
+        addItemSale(todayItemSales, item);
       });
     });
     const todayTopItems = Object.values(todayItemSales)
@@ -3345,6 +3477,7 @@ export default function POSBilling() {
 
   // Products Excel: everything about the products sold in the current Analytics filters.
   //  Sheet 1  Product Summary  - qty, bills and revenue per product
+  //           Service Summary  - the same for services, kept apart
   //  Sheet 2  Product Lines    - every sold line with its bill, date, customer and payment mode
   //  Sheet 3  Bills            - one row per bill: discount, coupon, GST split, delivery, total, payment split, status
   //  Sheet 4  Payment Summary  - cash / GPay / split / card received, credit and advance orders
@@ -3362,7 +3495,7 @@ export default function POSBilling() {
     const modeName = (m: string) =>
       m === "GPAY" || m === "UPI" ? "GPay / UPI" : m === "SPLIT" ? "Split" : m === "CARD" ? "Card" : m === "CREDIT" ? "Credit" : "Cash";
 
-    type Line = { bill: any; t: ReturnType<typeof getOrderTotals>; pay: ReturnType<typeof allocatePayment>; name: string; qty: number; rate: number };
+    type Line = { bill: any; t: ReturnType<typeof getOrderTotals>; pay: ReturnType<typeof allocatePayment>; name: string; isService: boolean; qty: number; rate: number };
     const lines: Line[] = [];
     const billRows: XlsxCell[][] = [];
     bills.forEach((o: any) => {
@@ -3401,23 +3534,29 @@ export default function POSBilling() {
         o.credit_paid_at ? fmtD(o.credit_paid_at) : "",
       ]);
       (o.items || []).forEach((it: any) => {
-        lines.push({ bill: o, t, pay, name: it.name || it.snapshot_name || "Item", qty: Number(it.qty ?? it.quantity ?? 1) || 1, rate: Number(it.price ?? it.snapshot_price ?? 0) || 0 });
+        lines.push({ bill: o, t, pay, name: it.name || it.snapshot_name || "Item", isService: it.item_type === "service", qty: Number(it.qty ?? it.quantity ?? 1) || 1, rate: Number(it.price ?? it.snapshot_price ?? 0) || 0 });
       });
     });
 
-    const summary = new Map<string, { qty: number; revenue: number; bills: Set<string> }>();
-    lines.forEach((l) => {
-      const e = summary.get(l.name) || { qty: 0, revenue: 0, bills: new Set<string>() };
-      e.qty += l.qty;
-      e.revenue += l.qty * l.rate;
-      e.bills.add(String(l.bill.invoice_no || l.bill.id));
-      summary.set(l.name, e);
-    });
-    const totalRev = [...summary.values()].reduce((a, e) => a + e.revenue, 0);
-    const summaryRows: XlsxCell[][] = [...summary.entries()]
-      .sort((a, b) => b[1].revenue - a[1].revenue)
-      .map(([name, e], i) => [i + 1, name, e.qty, e.bills.size, r2(e.qty ? e.revenue / e.qty : 0), r2(e.revenue), totalRev > 0 ? `${((e.revenue / totalRev) * 100).toFixed(1)}%` : ""]);
-    summaryRows.push(["", "TOTAL", [...summary.values()].reduce((a, e) => a + e.qty, 0), bills.length, "", r2(totalRev), "100%"]);
+    const summarize = (kindLines: Line[]): XlsxCell[][] => {
+      const summary = new Map<string, { qty: number; revenue: number; bills: Set<string> }>();
+      const billNos = new Set<string>();
+      kindLines.forEach((l) => {
+        const billNo = String(l.bill.invoice_no || l.bill.id);
+        const e = summary.get(l.name) || { qty: 0, revenue: 0, bills: new Set<string>() };
+        e.qty += l.qty;
+        e.revenue += l.qty * l.rate;
+        e.bills.add(billNo);
+        billNos.add(billNo);
+        summary.set(l.name, e);
+      });
+      const totalRev = [...summary.values()].reduce((a, e) => a + e.revenue, 0);
+      const rows: XlsxCell[][] = [...summary.entries()]
+        .sort((a, b) => b[1].revenue - a[1].revenue)
+        .map(([name, e], i) => [i + 1, name, e.qty, e.bills.size, r2(e.qty ? e.revenue / e.qty : 0), r2(e.revenue), totalRev > 0 ? `${((e.revenue / totalRev) * 100).toFixed(1)}%` : ""]);
+      rows.push(["", "TOTAL", [...summary.values()].reduce((a, e) => a + e.qty, 0), billNos.size, "", r2(totalRev), totalRev > 0 ? "100%" : ""]);
+      return rows;
+    };
 
     const lineRows: XlsxCell[][] = lines.map((l, i) => [
       i + 1,
@@ -3426,6 +3565,7 @@ export default function POSBilling() {
       l.bill.customerName || l.bill.customer_name || "",
       l.bill.customerPhone || l.bill.customer_phone || "",
       l.name,
+      l.isService ? "Service" : "Product",
       l.qty,
       r2(l.rate),
       r2(l.qty * l.rate),
@@ -3449,8 +3589,9 @@ export default function POSBilling() {
     ];
 
     const blob = buildXlsxMulti([
-      { sheetName: "Product Summary", headers: ["Rank", "Product", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summaryRows, widths: [7, 34, 11, 13, 14, 16, 9] },
-      { sheetName: "Product Lines", headers: ["#", "Bill No", "Date", "Customer", "Phone", "Product", "Qty", "Rate (₹)", "Line Amount (₹)", "Bill Type", "Payment Mode"], rows: lineRows, widths: [6, 22, 14, 20, 14, 30, 7, 12, 16, 14, 14] },
+      { sheetName: "Product Summary", headers: ["Rank", "Product", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summarize(lines.filter((l) => !l.isService)), widths: [7, 34, 11, 13, 14, 16, 9] },
+      { sheetName: "Service Summary", headers: ["Rank", "Service", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summarize(lines.filter((l) => l.isService)), widths: [7, 34, 11, 13, 14, 16, 9] },
+      { sheetName: "Product Lines", headers: ["#", "Bill No", "Date", "Customer", "Phone", "Item", "Type", "Qty", "Rate (₹)", "Line Amount (₹)", "Bill Type", "Payment Mode"], rows: lineRows, widths: [6, 22, 14, 20, 14, 30, 10, 7, 12, 16, 14, 14] },
       {
         sheetName: "Bills",
         headers: ["Bill No", "Date", "Customer", "Phone", "Bill Type", "Kind", "Subtotal (₹)", "Manual Discount (₹)", "Discount %", "Coupon Discount (₹)", "Coupon Code", "GST Mode", "Taxable (₹)", "GST %", "GST (₹)", "CGST (₹)", "SGST (₹)", "Delivery (₹)", "Bill Total (₹)", "Payment Mode", "Cash (₹)", "GPay (₹)", "Card (₹)", "Status", "Advance Paid Earlier (₹)", "Credit Paid On"],
@@ -3486,12 +3627,40 @@ export default function POSBilling() {
                 purchasePrice: v.cost ?? c.purchasePrice,
                 stockQuantity: v.stock,
                 barcode: v.barcode || c.barcode,
+                variantId: v.id,
                 variantName: v.name,
                 variants: undefined,
               }))
             : [{ ...c, baseId: c.id }],
         ),
     [catalog],
+  );
+
+  const catalogueEntries = useMemo<CatalogueEntry[]>(
+    () => [
+      ...billingCatalog.map((c) => ({
+        key: c.id,
+        kind: "products" as const,
+        name: c.name,
+        desc: c.desc,
+        nameTa: c.nameTa,
+        category: c.category || "General",
+        price: Number(c.price) || 0,
+        barcode: c.barcode,
+        stock: c.itemType === "service" ? undefined : Number(c.stockQuantity ?? 0),
+        productId: c.productId || c.baseId,
+        variantId: c.variantId,
+      })),
+      ...services.map((v) => ({
+        key: `service::${v.id}`,
+        kind: "services" as const,
+        name: v.name,
+        category: v.category,
+        price: v.selling_price,
+        serviceId: v.id,
+      })),
+    ],
+    [billingCatalog, services],
   );
 
   // Inventory-derived data (pure catalog — stock tracking removed).
@@ -3507,13 +3676,13 @@ export default function POSBilling() {
     typeof p.stockQuantity === "number" &&
     (p.variants && p.variants.length > 0 ? variantIsLow(p) : p.stockQuantity <= stockLimitOf(p));
   const lowStockProducts = inventoryProducts.filter(isLowStock);
-  const outOfStockCount = lowStockProducts.filter((p) => (p.stockQuantity ?? 0) <= 0).length;
+  const outOfStockCount = lowStockProducts.filter((p) => productStock(p) <= 0).length;
 
   const filteredInventory = inventoryProducts
     .filter((p) => !showLowStockOnly || isLowStock(p))
     .filter((p) => inventoryCategoryFilter === "ALL" || (p.category || "") === inventoryCategoryFilter)
     .filter((p) => {
-      const q = Number(p.stockQuantity ?? 0);
+      const q = productStock(p);
       if (inventoryStockFilter === "OUT") return q <= 0;
       if (inventoryStockFilter === "LOW") return q > 0 && isLowStock(p);
       if (inventoryStockFilter === "IN") return q > 0 && !isLowStock(p);
@@ -3915,8 +4084,8 @@ export default function POSBilling() {
   };
 
   const exportInventoryExcel = () => {
-    if (inventoryProducts.length === 0) {
-      alert("No products in inventory to export.");
+    if (inventoryProducts.length === 0 && services.length === 0) {
+      alert("Nothing in inventory to export.");
       return;
     }
     const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -3957,6 +4126,12 @@ export default function POSBilling() {
         rows: productRows,
         widths: [5, 30, 18, 16, 30, 18, 17, 15, 9, 16, 14, 16, 15, 14],
       },
+      {
+        sheetName: "Services",
+        headers: ["#", "Service Name", "Category", "Selling Price (₹)"],
+        rows: services.map((v, i) => [i + 1, v.name, v.category, v.selling_price]),
+        widths: [5, 34, 22, 17],
+      },
     ]);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -3981,7 +4156,7 @@ export default function POSBilling() {
                     Manage Categories
                   </h3>
                   <p className="text-[10px] font-semibold text-black/50">
-                    Create, rename or delete product categories
+                    Product and service categories are kept separately
                   </p>
                 </div>
               </div>
@@ -3999,15 +4174,20 @@ export default function POSBilling() {
             </div>
 
             <div className="p-5 space-y-4">
+              <KindTabs
+                value={categoryKind}
+                size="sm"
+                onChange={(kind) => openCategoryManager(kind)}
+              />
               {/* Add new category */}
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <label className="block text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1.5">
-                    New Category
+                    New {categoryKind === "services" ? "Service" : "Product"} Category
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g., Sarees, Kurtis, Fabrics"
+                    placeholder={categoryKind === "services" ? "e.g., Beauty, Styling" : "e.g., Sarees, Kurtis, Fabrics"}
                     className="w-full bg-white border border-gray-200 hover:border-gray-300 focus:border-[#D4AF37] rounded-lg px-3.5 py-2.5 text-sm font-semibold text-black focus:outline-none transition-colors shadow-xs"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
@@ -4032,12 +4212,12 @@ export default function POSBilling() {
 
               {/* Category list */}
               <div className="border border-black/10 rounded-lg divide-y divide-black/5 max-h-[320px] overflow-y-auto">
-                {categories.length === 0 ? (
+                {managedCategories.length === 0 ? (
                   <div className="p-6 text-center text-xs font-semibold text-black/50">
-                    No categories yet. Add your first one above.
+                    {categoryKind === "services" && servicesProblem ? servicesProblem : `No ${categoryKind === "services" ? "service" : "product"} categories yet. Add your first one above.`}
                   </div>
                 ) : (
-                  categories.map((cat) => (
+                  managedCategories.map((cat) => (
                     <div
                       key={cat.id}
                       className="flex items-center justify-between gap-2 p-2.5"
@@ -4912,7 +5092,7 @@ export default function POSBilling() {
                       <span className="font-semibold text-black">
                         {item.name}{" "}
                         <span className="text-gray-400 font-bold text-[10px] ml-1">
-                          × {item.qty} {item.qty === 1 ? "piece" : "pieces"}
+                          × {item.qty} {item.item_type === "service" ? "" : item.qty === 1 ? "piece" : "pieces"}
                         </span>
                       </span>
                       <span className="font-bold text-black">
@@ -5228,193 +5408,12 @@ export default function POSBilling() {
                                 }
                               />
                               <button
-                                onClick={() => {
-                                  setActiveCatalogRowId(
-                                    activeCatalogRowId === item.id
-                                      ? null
-                                      : item.id,
-                                  );
-                                  setCatalogSearch("");
-                                }}
+                                onClick={() => setShowCatalogue(true)}
                                 className="flex items-center justify-center gap-1.5 border border-[#D4AF37]/30 bg-[#D4AF37]/5 text-shop hover:bg-[#D4AF37]/10 px-3 py-2 rounded-lg text-[10px] font-bold transition-colors uppercase tracking-wider shrink-0 cursor-pointer w-full sm:w-auto"
                               >
                                 <List className="w-3.5 h-3.5" />
                                 Catalog
                               </button>
-
-                              {/* Catalog Dropdown Popover */}
-                              {activeCatalogRowId === item.id && (
-                                <div className="absolute z-[80] top-full left-0 mt-1 w-full sm:w-80 max-w-[calc(100vw-2.5rem)] bg-[#FFFFFF] border-2 border-black/10 rounded-lg shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
-                                  <div className="p-2 border-b border-black/10 bg-[#FFFFFF] space-y-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <input
-                                        type="text"
-                                        placeholder="Search catalog items..."
-                                        className="w-full bg-white border border-black/10 focus:border-[#D4AF37] rounded-md px-3 py-1.5 text-xs font-semibold focus:outline-none transition-colors"
-                                        value={catalogSearch}
-                                        onChange={(e) =>
-                                          setCatalogSearch(e.target.value)
-                                        }
-                                        autoFocus
-                                      />
-                                      <button
-                                        onClick={() =>
-                                          setActiveCatalogRowId(null)
-                                        }
-                                        className="text-[#000000] hover:text-tertiary cursor-pointer"
-                                      >
-                                        <X className="w-4 h-4" />
-                                      </button>
-                                    </div>
-                                    <select
-                                      value={activeCategory}
-                                      onChange={(e) =>
-                                        setActiveCategory(e.target.value)
-                                      }
-                                      className="w-full bg-white border border-black/10 focus:border-[#D4AF37] rounded-md px-3 py-1.5 text-xs font-bold text-[#000000] focus:outline-none transition-colors cursor-pointer"
-                                    >
-                                      <option value="ALL">All categories</option>
-                                      {categories.map((c) => (
-                                        <option key={c.id} value={c.name}>
-                                          {c.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="max-h-48 overflow-y-auto">
-                                    {(() => {
-                                      const list = billingCatalog.filter(
-                                        (c) =>
-                                          (activeCategory === "ALL" ||
-                                            (c.category || "General") ===
-                                              activeCategory) &&
-                                          [c.name, c.nameTa, c.barcode].some((f) =>
-                                            (f || "")
-                                              .toLowerCase()
-                                              .includes(catalogSearch.trim().toLowerCase()),
-                                          ),
-                                      );
-                                      return list.length > 0 ? (
-                                        list.map((catItem) => {
-                                          return (
-                                            <div
-                                              key={catItem.id}
-                                              className="w-full flex items-center border-b border-transparent last:border-0 hover:bg-[#FFFFFF] transition-colors"
-                                            >
-                                              <button
-                                                className="flex-1 text-left px-4 py-2.5 flex flex-col cursor-pointer"
-                                                onClick={() => {
-                                                  updateItem(
-                                                    item.id,
-                                                    "name",
-                                                    catItem.name,
-                                                  );
-                                                  updateItem(
-                                                    item.id,
-                                                    "desc",
-                                                    catItem.desc || "",
-                                                  );
-                                                  updateItem(
-                                                    item.id,
-                                                    "product_id",
-                                                    catItem.productId ||
-                                                      catItem.id,
-                                                  );
-                                                  if (
-                                                    catItem.price !== undefined
-                                                  ) {
-                                                    updateItem(
-                                                      item.id,
-                                                      "price",
-                                                      catItem.price,
-                                                    );
-                                                  }
-                                                  setActiveCatalogRowId(null);
-                                                }}
-                                              >
-                                                <div className="flex justify-between items-center w-full">
-                                                  <span className="text-xs font-bold text-[#000000]">
-                                                    {catItem.name}
-                                                  </span>
-                                                </div>
-                                                {catItem.desc && (
-                                                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#000000] mt-0.5">
-                                                    {catItem.desc}
-                                                  </span>
-                                                )}
-                                                {catItem.nameTa && (
-                                                  <span className="text-[10px] font-semibold text-[#000000]/60 mt-0.5">
-                                                    {catItem.nameTa}
-                                                  </span>
-                                                )}
-                                                {catItem.price !==
-                                                  undefined && (
-                                                  <span className="text-[10px] font-bold text-shop mt-0.5">
-                                                    ₹{catItem.price}
-                                                  </span>
-                                                )}
-                                              </button>
-                                              <div className="flex shrink-0">
-                                                <button
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    openEditCatalog(
-                                                      catalog.find(
-                                                        (c) => c.id === (catItem.baseId ?? catItem.id),
-                                                      ) ?? catItem,
-                                                      item.id,
-                                                    );
-                                                    setActiveCatalogRowId(null);
-                                                  }}
-                                                  className="px-3 py-2.5 text-[#000000] hover:text-shop transition-colors cursor-pointer"
-                                                  title="Edit item"
-                                                >
-                                                  <Pencil className="w-4 h-4" />
-                                                </button>
-                                                <button
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    if (
-                                                      window.confirm(
-                                                        "Are you sure you want to delete this item from the catalog?",
-                                                      )
-                                                    ) {
-                                                      deleteFromCatalog(
-                                                        catItem.baseId ?? catItem.id,
-                                                      );
-                                                    }
-                                                  }}
-                                                  className="px-3 py-2.5 text-[#000000] hover:text-tertiary transition-colors cursor-pointer"
-                                                  title="Delete item"
-                                                >
-                                                  <Trash2 className="w-4 h-4" />
-                                                </button>
-                                              </div>
-                                            </div>
-                                          );
-                                        })
-                                      ) : (
-                                        <div className="px-4 py-4 text-center">
-                                          <div className="text-xs text-[#000000] font-semibold mb-2">
-                                            No items match "{catalogSearch}"
-                                          </div>
-                                          <button
-                                            onClick={() => {
-                                              setNewCatName(catalogSearch);
-                                              setCatalogTargetRowId(item.id);
-                                              setShowCatalogModal(true);
-                                              setActiveCatalogRowId(null);
-                                            }}
-                                            className="text-[10px] font-bold text-shop bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 px-3 py-1.5 rounded uppercase tracking-wider transition-colors cursor-pointer"
-                                          >
-                                            + Add to Catalog
-                                          </button>
-                                        </div>
-                                      );
-                                    })()}
-                                  </div>
-                                </div>
-                              )}
                             </div>
 
                             {/* Price, Qty, and Trash (Grid on mobile to prevent overflow, grid on desktop) */}
@@ -5574,7 +5573,6 @@ export default function POSBilling() {
                               setDiscountType(
                                 e.target.value as "fixed" | "percent",
                               );
-                              setSelectedCoupon("none");
                             }}
                             className="bg-white border border-black/10 text-[#000000] rounded-lg px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer"
                           >
@@ -5588,7 +5586,6 @@ export default function POSBilling() {
                             onWheel={(e) => e.currentTarget.blur()}
                             onChange={(e) => {
                               setDiscountValue(parseFloat(e.target.value) || 0);
-                              setSelectedCoupon("none");
                             }}
                             placeholder="0"
                           />
@@ -5603,14 +5600,15 @@ export default function POSBilling() {
                             <span className="text-shop font-black">{appliedCoupon.code} applied</span>
                           )}
                         </label>
-                        {appliedCoupon ? (
+                        {chosenCoupon ? (
                           <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#D4AF37]/30 text-xs">
-                            <span className="font-bold text-shop">{appliedCoupon.code} ({appliedCoupon.percentage}% off)</span>
+                            <span className="font-bold text-shop">{chosenCoupon.code} ({chosenCoupon.percentage}% off)</span>
                             <div className="flex items-center gap-2">
-                              <span className="font-black text-[#111111]">-₹{appliedCoupon.discountAmount.toFixed(2)}</span>
+                              {appliedCoupon && <span className="font-black text-[#111111]">-₹{appliedCoupon.discountAmount.toFixed(2)}</span>}
                               <button
                                 type="button"
                                 onClick={handleRemoveCoupon}
+                                aria-label="Remove coupon"
                                 className="text-gray-500 hover:text-red-600 font-bold px-1.5 py-0.5 rounded cursor-pointer"
                               >
                                 ✕
@@ -5618,26 +5616,22 @@ export default function POSBilling() {
                             </div>
                           </div>
                         ) : (
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              value={couponCodeInput}
-                              onChange={(e) => {
-                                setCouponCodeInput(e.target.value.toUpperCase());
-                                setCouponValidationMessage(null);
-                              }}
-                              placeholder="e.g. WELCOME10"
-                              className="flex-1 uppercase font-bold tracking-wider bg-white border border-black/10 rounded-lg px-3 py-2 text-xs text-[#000000] placeholder:text-gray-400 focus:outline-none focus:border-[#D4AF37]"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleApplyCoupon}
-                              disabled={isValidatingCoupon || !couponCodeInput.trim()}
-                              className="px-3.5 py-2 rounded-lg bg-[#7A1838] text-white text-xs font-bold uppercase tracking-wider hover:brightness-95 disabled:opacity-50 transition-all cursor-pointer"
-                            >
-                              {isValidatingCoupon ? "..." : "Apply"}
-                            </button>
-                          </div>
+                          <CouponBox
+                            value={couponCodeInput}
+                            onChange={(code) => {
+                              setCouponCodeInput(code);
+                              setCouponValidationMessage(null);
+                            }}
+                            onApply={handleApplyCoupon}
+                            busy={isValidatingCoupon}
+                            subtotal={itemsTotal}
+                            customerPhone={customerPhone}
+                          />
+                        )}
+                        {couponShortfall > 0 && (
+                          <p className="text-[10px] font-bold mt-1 text-red-600">
+                            Coupon not applied: add ₹{couponShortfall.toLocaleString("en-IN")} more to reach its minimum order.
+                          </p>
                         )}
                         {couponValidationMessage && (
                           <p className={`text-[10px] font-bold mt-1 ${couponValidationMessage.type === 'success' ? 'text-emerald-600' : 'text-red-600'}`}>
@@ -7467,7 +7461,7 @@ export default function POSBilling() {
                         <div className="space-y-4">
                           {todayTopItems.map((item, idx) => (
                             <div
-                              key={item.name}
+                              key={item.key}
                               className="flex items-center gap-3"
                             >
                               <span className="text-[11px] font-black text-[#000000] w-4">
@@ -7492,7 +7486,7 @@ export default function POSBilling() {
                                 </div>
                               </div>
                               <span className="text-[10px] text-[#000000] font-semibold w-10 text-right">
-                                {item.qty} pcs
+                                {item.qty} {item.isService ? 'nos' : 'pcs'}
                               </span>
                             </div>
                           ))}
@@ -8115,7 +8109,7 @@ export default function POSBilling() {
                         <div className="space-y-4">
                           {topItems.map((item, idx) => (
                             <div
-                              key={item.name}
+                              key={item.key}
                               className="flex items-center gap-3"
                             >
                               <span className="text-[11px] font-black text-[#000000] w-4">
@@ -8140,7 +8134,7 @@ export default function POSBilling() {
                                 </div>
                               </div>
                               <span className="text-[10px] text-[#000000] font-semibold w-10 text-right">
-                                {item.qty} pcs
+                                {item.qty} {item.isService ? 'nos' : 'pcs'}
                               </span>
                             </div>
                           ))}
@@ -8172,7 +8166,7 @@ export default function POSBilling() {
                     <Search className="w-3.5 h-3.5 text-[#000000]" />
                     <input
                       type="text"
-                      placeholder="Search product..."
+                      placeholder="Search product or service..."
                       className="text-xs font-semibold bg-transparent border-none outline-none focus:ring-0 text-[#000000] placeholder:text-[#000000]/50 w-full sm:w-[180px]"
                       value={productSearchQuery}
                       onChange={(e) => setProductSearchQuery(e.target.value)}
@@ -8180,97 +8174,9 @@ export default function POSBilling() {
                   </div>
                 </div>
 
-                {Object.keys(itemSales).length === 0 ? (
-                  <div className="text-center text-[#000000] text-sm font-semibold py-12">
-                    No products sold in this period.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-[#FFFFFF] border-b border-black/10">
-                          <th className="p-3 text-[10px] font-black text-black uppercase tracking-wider">
-                            Rank
-                          </th>
-                          <th className="p-3 text-[10px] font-black text-black uppercase tracking-wider">
-                            Product Name
-                          </th>
-                          <th className="p-3 text-[10px] font-black text-black uppercase tracking-wider text-right">
-                            Qty Sold
-                          </th>
-                          <th className="p-3 text-[10px] font-black text-black uppercase tracking-wider text-right">
-                            Revenue
-                          </th>
-                          <th className="p-3 text-[10px] font-black text-black uppercase tracking-wider">
-                            Market Share
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.values(itemSales).filter((item) =>
-                          item.name
-                            .toLowerCase()
-                            .includes(productSearchQuery.toLowerCase()),
-                        ).length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={5}
-                              className="text-center py-12 text-sm font-semibold text-[#000000]"
-                            >
-                              No matching products found.
-                            </td>
-                          </tr>
-                        ) : (
-                          Object.values(itemSales)
-                            .filter((item) =>
-                              item.name
-                                .toLowerCase()
-                                .includes(productSearchQuery.toLowerCase()),
-                            )
-                            .sort((a, b) => b.revenue - a.revenue)
-                            .map((item, idx) => {
-                              const share =
-                                totalRevenueAmount > 0
-                                  ? (item.revenue / totalRevenueAmount) * 100
-                                  : 0;
-                              return (
-                                <tr
-                                  key={item.name}
-                                  className="border-b border-transparent hover:bg-[#FFFFFF]/50 transition-colors"
-                                >
-                                  <td className="p-3 text-xs font-black text-[#000000]">
-                                    {idx + 1}
-                                  </td>
-                                  <td className="p-3 text-xs font-bold text-[#000000]">
-                                    {item.name}
-                                  </td>
-                                  <td className="p-3 text-xs font-bold text-[#000000] text-right">
-                                    {item.qty} pcs
-                                  </td>
-                                  <td className="p-3 text-xs font-black text-shop text-right">
-                                    ₹{item.revenue.toLocaleString()}
-                                  </td>
-                                  <td className="p-3 w-1/4">
-                                    <div className="flex items-center gap-3">
-                                      <div className="flex-1 h-2 bg-[#F3F4F6] rounded-full overflow-hidden">
-                                        <div
-                                          className="h-full bg-gradient-to-r from-[#7A1838] to-[#D4AF37] rounded-full"
-                                          style={{ width: `${share}%` }}
-                                        />
-                                      </div>
-                                      <span className="text-[10px] font-bold text-[#000000] w-8">
-                                        {share.toFixed(1)}%
-                                      </span>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <SalesTable label="Product" sales={Object.values(itemSales).filter((i) => !i.isService)} search={productSearchQuery} totalRevenue={totalRevenueAmount} />
+                <h3 className="font-black text-black text-base mt-8 mb-4">Service Sales</h3>
+                <SalesTable label="Service" sales={Object.values(itemSales).filter((i) => i.isService)} search={productSearchQuery} totalRevenue={totalRevenueAmount} />
               </div>
             )}
 
@@ -9056,10 +8962,18 @@ export default function POSBilling() {
         )}
 
         {role === "admin" && activeTab === "inventory" && (() => {
+          const toolBtn = "inline-flex h-10 grow @min-[850px]:grow-0 shrink-0 justify-center whitespace-nowrap items-center gap-1.5 rounded-xl border-2 px-2.5 @min-[1120px]:px-3.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer";
+          const toolPlain = "border-black/10 bg-white text-black hover:border-[#7A1838] hover:text-[#7A1838]";
+          const toolSolid = "border-[#7A1838] bg-[#7A1838] text-white hover:bg-[#5E0B2B] hover:border-[#5E0B2B]";
+          const toolIcon = "w-3.5 h-3.5 @min-[850px]:hidden @min-[1010px]:block";
+          const showingServices = inventoryView === "products" && inventoryKind === "services";
           const stockable = inventoryProducts.filter((p) => p.itemType !== "service");
-          const units = stockable.reduce((n, p) => n + Math.max(0, Number(p.stockQuantity ?? 0)), 0);
+          const units = stockable.reduce((n, p) => n + Math.max(0, productStock(p)), 0);
           const value = stockable.reduce((n, p) => n + productStockValue(p), 0);
-          const cards = [
+          const cards = showingServices ? [
+            { label: "Services", value: String(services.length), sub: "Active services", Icon: Scissors, tile: "bg-[#D4AF37]/15 text-[#8A6A1E]" },
+            { label: "Service Categories", value: String(serviceCategories.length), sub: "Separate from product categories", Icon: Tag, tile: "bg-[#DBEAFE] text-[#2563EB]" },
+          ] : [
             { label: "Products", value: String(inventoryProducts.length), sub: `${categories.length} categories`, Icon: Boxes, tile: "bg-[#D4AF37]/15 text-[#8A6A1E]" },
             { label: "Units In Stock", value: units.toLocaleString("en-IN"), sub: "Across all products", Icon: Package, tile: "bg-[#DBEAFE] text-[#2563EB]" },
             { label: "Stock Value", value: `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`, sub: "At selling price", Icon: IndianRupee, tile: "bg-[#DCFCE7] text-[#16A34A]" },
@@ -9067,17 +8981,14 @@ export default function POSBilling() {
           ];
           return (
             <div className="max-w-[1400px] mx-auto w-full pr-2 mb-5 space-y-4 animate-in fade-in duration-300">
-              <div className="">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="min-w-0">
-                    <div>
-                      <h2 className="text-[28px] font-black text-black tracking-tight leading-tight">Inventory</h2>
-                      <p className="text-xs text-black/70 font-semibold mt-1">Products, stock levels and categories in one place.</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
-                  <div className="inline-flex items-center gap-0.5 rounded-2xl border border-black/10 bg-white p-1.5 shadow-xs">
-                    <span className="text-[9px] font-black text-black uppercase tracking-wider px-2">View:</span>
+              <div>
+                <h2 className="text-[28px] font-black text-black tracking-tight leading-tight">Inventory</h2>
+                <p className="text-xs text-black/70 font-semibold mt-1">Products, services, stock levels and categories in one place.</p>
+              </div>
+              {/* One straight line whenever the page is wide enough for it (icons drop first), tidy rows below that. */}
+              <div className="@container">
+                <div data-testid="inventory-toolbar" className="flex flex-wrap @min-[850px]:flex-nowrap items-center gap-1.5 @min-[1120px]:gap-2.5">
+                  <div className="flex h-10 w-full @min-[850px]:w-auto shrink-0 items-center rounded-xl border border-black/10 bg-white p-[3px]">
                     {([
                       ["products", "Products & Stock", Boxes],
                       ["movements", "Stock Movements", History],
@@ -9085,65 +8996,49 @@ export default function POSBilling() {
                       <button
                         key={key}
                         onClick={() => setInventoryView(key)}
-                        className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${
+                        className={`flex h-full flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2.5 text-[10px] font-black uppercase tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
                           inventoryView === key ? "bg-[#7A1838] text-white shadow-sm" : "text-black hover:bg-black/5"
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" /> {label}
+                        <Icon className={toolIcon} /> {label}
                       </button>
                     ))}
                   </div>
-                  {inventoryView === "products" && (
-                    <>
-                      <button
-                        onClick={exportInventoryExcel}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border-2 border-[#7A1838] bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-[#7A1838] hover:bg-[#7A1838]/10 transition-colors cursor-pointer"
-                      >
-                        <Download className="w-4 h-4" /> Export Excel
-                      </button>
-                      <button
-                        onClick={() => {
-                          setBarcodeForProductId(null);
-                          setShowBarcodeModal(true);
-                        }}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border-2 border-black/10 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-black hover:border-[#7A1838] hover:text-[#7A1838] transition-colors cursor-pointer"
-                      >
-                        <ScanBarcode className="w-4 h-4" /> Barcode
-                      </button>
-                      <button
-                        onClick={() => {
-                          setNewCategoryName("");
-                          setEditingCategoryId(null);
-                          setEditCategoryName("");
-                          setShowCategoryModal(true);
-                        }}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border-2 border-black/10 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-black hover:border-[#7A1838] hover:text-[#7A1838] transition-colors cursor-pointer"
-                      >
-                        <Tag className="w-4 h-4" /> Categories
-                      </button>
-                      <button
-                        onClick={() => setShowStockAlertSettings(true)}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border-2 border-black/10 bg-white px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-black hover:border-[#7A1838] hover:text-[#7A1838] transition-colors cursor-pointer"
-                      >
-                        <Bell className="w-4 h-4" /> Stock Alert
-                      </button>
-                      <button
-                        onClick={() => {
-                          resetCatalogForm();
-                          setEditingCatalogId(null);
-                          setCatalogTargetRowId(null);
-                          setShowCatalogModal(true);
-                        }}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border-2 border-[#7A1838] bg-[#7A1838] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white hover:bg-[#5E0B2B] hover:border-[#5E0B2B] transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" /> Add Product
-                      </button>
-                    </>
-                  )}
-                  </div>
+                  <button onClick={() => openCategoryManager(inventoryKind)} className={`${toolBtn} ${toolPlain}`}>
+                    <Tag className={toolIcon} /> Category
+                  </button>
+                  <button
+                    onClick={() => {
+                      setBarcodeForProductId(null);
+                      setShowBarcodeModal(true);
+                    }}
+                    className={`${toolBtn} ${toolPlain}`}
+                  >
+                    <ScanBarcode className={toolIcon} /> Barcode
+                  </button>
+                  <button onClick={() => setShowStockAlertSettings(true)} className={`${toolBtn} ${toolPlain}`}>
+                    <Bell className={toolIcon} /> Stock Alert
+                  </button>
+                  <button
+                    onClick={() => {
+                      resetCatalogForm();
+                      setEditingCatalogId(null);
+                      setCatalogTargetRowId(null);
+                      setShowCatalogModal(true);
+                    }}
+                    className={`${toolBtn} ${toolSolid}`}
+                  >
+                    <Plus className={toolIcon} /> Add Product
+                  </button>
+                  <button onClick={() => setServiceForm(null)} className={`${toolBtn} ${toolSolid}`}>
+                    <Plus className={toolIcon} /> Add Service
+                  </button>
+                  <button onClick={exportInventoryExcel} className={`${toolBtn} border-[#7A1838] bg-white text-[#7A1838] hover:bg-[#7A1838]/10`}>
+                    <Download className={toolIcon} /> Export Excel
+                  </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className={`grid grid-cols-2 gap-4 ${showingServices ? "" : "lg:grid-cols-4"}`}>
                 {cards.map((c) => (
                   <div key={c.label} className="flex items-center justify-between rounded-2xl border border-black/10 bg-white px-4 py-4 shadow-sm">
                     <div className="min-w-0">
@@ -9175,6 +9070,20 @@ export default function POSBilling() {
 
         {role === "admin" && activeTab === "inventory" && inventoryView === "products" && (
           <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 pr-2 animate-in fade-in duration-300">
+            <div className="mb-5">
+              <KindTabs value={inventoryKind} onChange={setInventoryKind} />
+            </div>
+            {inventoryKind === "services" ? (
+              <ServicesPanel
+                services={services}
+                categories={serviceCategories}
+                problem={servicesProblem}
+                onAdd={() => setServiceForm(null)}
+                onEdit={setServiceForm}
+                onDelete={handleDeleteService}
+              />
+            ) : (
+            <>
             <div className="flex flex-col gap-4 mb-5">
               {!shopPrefs.lowStockAlarm ? (
                 <div className="flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-semibold text-black/60">
@@ -9199,7 +9108,7 @@ export default function POSBilling() {
                           {outOfStockCount > 0 && <span className="text-red-700"> &middot; {outOfStockCount} out of stock</span>}
                         </p>
                         <p className="text-[11px] font-semibold text-amber-800">
-                          {lowStockProducts.slice(0, 4).map((p) => `${p.name} (${p.stockQuantity ?? 0})`).join(", ")}
+                          {lowStockProducts.slice(0, 4).map((p) => `${p.name} (${productStock(p)})`).join(", ")}
                           {lowStockProducts.length > 4 ? ` +${lowStockProducts.length - 4} more` : ""}
                         </p>
                       </div>
@@ -9312,7 +9221,7 @@ export default function POSBilling() {
                   <table className="w-full text-left border-collapse min-w-[1000px]">
                     <thead className="border-b border-black/10 select-none">
                       <tr>
-                        {["Product", "Category", "Stock", "Selling Price", "Stock Value", "Status"].map((h, i) => (
+                        {["Product", "Category", "Total Stock", "Selling Price", "Stock Value", "Status"].map((h, i) => (
                           <th key={h} className={`px-4 py-4 text-[11px] font-black text-black uppercase tracking-wider ${i >= 2 && i <= 4 ? "text-right" : ""}`}>{h}</th>
                         ))}
                         <th className="px-4 py-4 text-[11px] font-black text-black uppercase tracking-wider text-right">Actions</th>
@@ -9324,7 +9233,7 @@ export default function POSBilling() {
                         return (
                           <React.Fragment key={p.id}>
                             {(() => {
-                              const stock = Number(p.stockQuantity ?? 0);
+                              const stock = productStock(p);
                               const limit = stockLimitOf(p);
                               const low = p.variants && p.variants.length > 0 ? variantIsLow(p) : p.itemType !== "service" && stock <= limit;
                               const isService = p.itemType === "service";
@@ -9392,8 +9301,6 @@ export default function POSBilling() {
                               <td className="px-4 py-3.5 text-right">
                                 {isService ? (
                                   <span className="text-xs font-bold text-black/40">—</span>
-                                ) : p.variants && p.variants.length > 0 ? (
-                                  <span title="See each size / colour in the variant rows" className="inline-block rounded-lg border border-[#D4AF37]/40 bg-[#FBF3DE] px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#8A6A1E]">Variant</span>
                                 ) : (
                                   <div className="flex flex-col items-end">
                                     <span className={`inline-flex items-center gap-1.5 text-base font-black ${stock <= 0 ? "text-[#DC2626]" : low ? "text-[#B45309]" : "text-black"}`}>
@@ -9410,16 +9317,6 @@ export default function POSBilling() {
                                   const short = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
                                   const pr = productRange(p, "price");
                                   const co = productRange(p, "cost");
-                                  if (p.variants && p.variants.length > 0) {
-                                    return (
-                                      <span
-                                        title="Each size / colour has its own price: see the variant rows"
-                                        className="inline-block rounded-lg border border-[#D4AF37]/40 bg-[#FBF3DE] px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#8A6A1E]"
-                                      >
-                                        Variant
-                                      </span>
-                                    );
-                                  }
                                   return (
                                     <>
                                       <p className="text-sm font-black text-[#7A1838] whitespace-nowrap">
@@ -9433,9 +9330,7 @@ export default function POSBilling() {
                                 })()}
                               </td>
                               <td className="px-4 py-3.5 text-right text-sm font-black text-black">
-                                {p.variants && p.variants.length > 0
-                                  ? <span title="See each size / colour in the variant rows" className="inline-block rounded-lg border border-[#D4AF37]/40 bg-[#FBF3DE] px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#8A6A1E]">Variant</span>
-                                  : `₹${productStockValue(p).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
+                                ₹{productStockValue(p).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                               </td>
                               <td className="px-4 py-3.5">
                                 <div className="flex flex-col items-start gap-1">
@@ -9597,6 +9492,8 @@ export default function POSBilling() {
                   </table>
                 </div>
               </div>
+            )}
+            </>
             )}
           </div>
         )}
@@ -9806,6 +9703,44 @@ export default function POSBilling() {
           <div className="max-w-7xl mx-auto w-full pb-8">
             <Coupons />
           </div>
+        )}
+
+        {showCatalogue && (
+          <CataloguePicker
+            entries={catalogueEntries}
+            categories={{ products: categories.map((c) => c.name), services: serviceCategories.map((c) => c.name) }}
+            onClose={() => setShowCatalogue(false)}
+            onAdd={addPicksToBill}
+            onEditProduct={(id) => {
+              const product = catalog.find((c) => c.id === id);
+              if (product) openEditCatalog(product);
+            }}
+            onDeleteProduct={(id, name) => {
+              if (window.confirm(`Delete "${catalog.find((c) => c.id === id)?.name || name}" from the catalog?`)) deleteFromCatalog(id);
+            }}
+            onCreateProduct={(name) => {
+              resetCatalogForm();
+              setEditingCatalogId(null);
+              setCatalogTargetRowId(null);
+              setNewCatName(name);
+              setShowCatalogModal(true);
+            }}
+          />
+        )}
+
+        {serviceForm !== undefined && (
+          <ServiceFormModal
+            service={serviceForm}
+            categories={serviceCategories}
+            onClose={() => setServiceForm(undefined)}
+            onManageCategories={() => openCategoryManager("services")}
+            onSaved={() => {
+              setServiceForm(undefined);
+              setInventoryView("products");
+              setInventoryKind("services");
+              void refreshServices();
+            }}
+          />
         )}
 
         {/* BARCODE GENERATOR + off-tab scan prompt */}

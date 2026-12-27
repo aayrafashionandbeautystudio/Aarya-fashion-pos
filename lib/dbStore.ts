@@ -19,6 +19,7 @@ import {
   AdvanceOrderStatus,
   AdvanceOrderWithRelations,
   ProductVariant,
+  LineRef,
 } from './types';
 
 // ── Product row helpers ─────────────────────────────────────────────────────
@@ -54,6 +55,13 @@ const parseVariants = (raw: unknown): ProductVariant[] => {
       lowStockAlert: Number(v.lowStockAlert) > 0 ? Math.floor(Number(v.lowStockAlert)) : null,
     }));
 };
+
+/** Keeps a saved line's service / size link when a bill is read back. */
+const lineRef = (it: any): LineRef => ({
+  item_type: it.item_type === 'service' ? 'service' : it.item_type === 'product' ? 'product' : undefined,
+  service_id: it.service_id || null,
+  variant_id: it.variant_id || null,
+});
 
 const productExtras = (p: any) => ({
   barcode: p.barcode || null,
@@ -132,6 +140,74 @@ async function logStockDiff(
   }
 }
 
+/**
+ * Take a saved bill's products off stock, once. Services are never sent here.
+ * Returns a message for the counter when something could not be deducted.
+ */
+async function deductStock(orderId: string, invoiceNo: string, items: CartItem[]): Promise<string | null> {
+  const lines = items
+    .filter((it) => it.item_type !== 'service' && it.product_id)
+    .map((it) => ({ product_id: it.product_id, variant_id: it.variant_id || null, name: it.name, qty: it.qty }));
+  if (lines.length === 0) return null;
+
+  const { data, error } = await supabase.rpc('deduct_order_stock', { p_order_id: orderId, p_lines: lines });
+  let unmatched: string[];
+  if (!error) {
+    unmatched = data?.unmatched || [];
+  } else if (error.code === 'PGRST202' || error.code === '42883') {
+    // Database not updated yet (supabase_services_migration.sql): deduct one product at a time.
+    unmatched = await deductStockUnlocked(invoiceNo, lines);
+  } else {
+    console.error('Stock deduction failed:', error.message);
+    return 'The bill is saved, but stock was not reduced. Please adjust the stock in Inventory.';
+  }
+  return unmatched.length > 0
+    ? `The bill is saved, but this size was not found, so its stock was not reduced: ${unmatched.join(', ')}.`
+    : null;
+}
+
+async function deductStockUnlocked(
+  invoiceNo: string,
+  lines: { product_id: string | null; variant_id: string | null; name: string; qty: number }[],
+): Promise<string[]> {
+  const unmatched: string[] = [];
+  for (const line of lines) {
+    const { data: prod } = await supabase.from('products').select('*').eq('id', line.product_id).maybeSingle();
+    if (!prod) continue;
+    const variants = parseVariants(prod.variants);
+    let before = Number(prod.stock_quantity || 0);
+    let after = Math.max(0, before - line.qty);
+    let variantName: string | null = null;
+    const update: Record<string, any> = {};
+    if (variants.length > 0) {
+      const sold = variants.find((v) =>
+        line.variant_id
+          ? v.id === line.variant_id
+          : line.name.trim().toLowerCase() === `${prod.name} (${v.name})`.toLowerCase(),
+      );
+      if (!sold) {
+        unmatched.push(line.name);
+        continue;
+      }
+      variantName = sold.name;
+      before = sold.stock;
+      after = Math.max(0, before - line.qty);
+      sold.stock = after;
+      update.variants = variants;
+    }
+    const total = variants.length > 0 ? variants.reduce((sum, v) => sum + v.stock, 0) : after;
+    update.stock_quantity = total;
+    update.stock = total;
+    const { error } = await supabase.from('products').update(update).eq('id', line.product_id);
+    if (error) {
+      unmatched.push(line.name);
+      continue;
+    }
+    await logStockMovement({ productId: String(line.product_id), type: 'SALE', variantName, before, after, reference: invoiceNo });
+  }
+  return unmatched;
+}
+
 const withoutExtraColumns = (row: Record<string, any>) => {
   const copy = { ...row };
   for (const c of PRODUCT_EXTRA_COLUMNS) delete copy[c];
@@ -177,7 +253,7 @@ export const dbStore = {
           .eq('is_active', true)
           .order('sort_order', { ascending: true });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           return data.map((c: any) => ({
             id: String(c.id),
             name: c.name_en || c.name || '',
@@ -202,23 +278,19 @@ export const dbStore = {
   async addCategory(name: string): Promise<Category> {
     const trimmed = name.trim();
     if (isSupabaseConfigured) {
-      try {
-        const { data, error } = await supabase
-          .from('categories')
-          .insert({ name_en: trimmed, is_active: true })
-          .select()
-          .single();
-
-        if (!error && data) {
-          return {
-            id: String(data.id),
-            name: data.name_en || trimmed,
-            created_at: data.created_at || new Date().toISOString(),
-          };
-        }
-      } catch (err) {
-        console.warn('Supabase category insert failed:', err);
-      }
+      const toCategory = (row: any): Category => ({
+        id: String(row.id),
+        name: row.name_en || trimmed,
+        created_at: row.created_at || new Date().toISOString(),
+      });
+      // A deleted category is only switched off and still owns its name: switch it on again.
+      const { data: off } = await supabase.from('categories').select('*').eq('is_active', false);
+      const old = (off || []).find((c: any) => String(c.name_en).toLowerCase() === trimmed.toLowerCase());
+      const { data, error } = old
+        ? await supabase.from('categories').update({ is_active: true, name_en: trimmed }).eq('id', old.id).select().single()
+        : await supabase.from('categories').insert({ name_en: trimmed, is_active: true }).select().single();
+      if (error || !data) throw new Error(error?.message || 'Could not save the category');
+      return toCategory(data);
     }
 
     const id = uid();
@@ -924,6 +996,7 @@ export const dbStore = {
               id: String(it.id || `${o.id}-${idx}`),
               order_id: String(o.id),
               product_id: it.product_id ? String(it.product_id) : null,
+              ...lineRef(it),
               snapshot_name: it.name || it.product_name || 'Item',
               snapshot_price: Number(it.price || it.base_price || it.line_total || 0),
               quantity: Number(it.quantity || it.qty || 1),
@@ -1173,6 +1246,7 @@ export const dbStore = {
             id: String(it.id || `${row.id}-${idx}`),
             order_id: row.invoice_no || row.invoice_number || String(row.id),
             product_id: it.product_id ? String(it.product_id) : null,
+            ...lineRef(it),
             snapshot_name: it.name || it.product_name || it.snapshot_name || 'Item',
             snapshot_price: Number(it.price || it.base_price || it.selling_price || it.line_total || it.snapshot_price || 0),
             quantity: Number(it.quantity || it.qty || 1),
@@ -1360,7 +1434,7 @@ export const dbStore = {
     remarks?: string | null;
     referenceNumber?: string | null;
     creditDueDate?: string | null;
-  }): Promise<{ orderId: string; id?: string; invoiceNo?: string }> {
+  }): Promise<{ orderId: string; id?: string; invoiceNo?: string; warning?: string }> {
     const formattedInvoiceNo = payload.orderId.startsWith('INV') ? payload.orderId : `INV-${payload.orderId}`;
     const isCredit = payload.paymentMode === 'CREDIT';
     const isGst = Boolean(payload.isGst || (payload.gstAmount && payload.gstAmount > 0));
@@ -1368,13 +1442,16 @@ export const dbStore = {
     const baseSubtotal = itemsSubtotal > 0 ? itemsSubtotal : (payload.grandTotal - (isGst ? payload.gstAmount : 0) - payload.deliveryFee + payload.discountAmount);
 
     const structuredItems = payload.items.map((it) => ({
-      product_id: it.product_id || null,
+      product_id: it.item_type === 'service' ? null : it.product_id || null,
       name: it.name,
       quantity: it.qty,
       unit: it.unit || 'piece',
       base_price: it.price,
       line_total: it.price * it.qty,
       sku: it.sku || null,
+      item_type: it.item_type === 'service' ? 'service' : 'product',
+      service_id: it.item_type === 'service' ? it.service_id || null : null,
+      variant_id: it.variant_id || null,
     }));
 
     if (isSupabaseConfigured) {
@@ -1471,71 +1548,43 @@ export const dbStore = {
         }
 
         if (!error && data) {
-          // Record order items in order_items table
-          try {
-            await Promise.all(
-              structuredItems.map((item) =>
-                supabase.from('order_items').insert({
-                  order_id: data.id,
-                  product_name: item.name,
-                  name: item.name,
-                  quantity: item.quantity,
-                  unit: item.unit || 'piece',
-                  base_price: item.base_price,
-                  line_total: item.line_total,
-                })
-              )
-            );
-          } catch {
-            // non-fatal
-          }
+          const warnings: string[] = [];
 
-          // Atomically decrement stock if product_id exists
-          for (const item of payload.items) {
-            if (item.product_id) {
-              try {
-                const { data: prod } = await supabase.from('products').select('*').eq('id', item.product_id).single();
-                if (prod) {
-                  let newQty = Math.max(0, Number(prod.stock_quantity || 0) - item.qty);
-                  const update: Record<string, any> = {};
-                  // A variant is billed as "Product (Variant)": take the units off that variant.
-                  const variants = parseVariants(prod.variants);
-                  const soldVariant = variants.find(
-                    (v) => (item.name || '').trim().toLowerCase() === `${prod.name} (${v.name})`.toLowerCase(),
-                  );
-                  const variantBefore = soldVariant ? soldVariant.stock : 0;
-                  if (soldVariant) {
-                    soldVariant.stock = Math.max(0, soldVariant.stock - item.qty);
-                    newQty = variants.reduce((sum, v) => sum + v.stock, 0);
-                    update.variants = variants;
-                  }
-                  update.stock_quantity = newQty;
-                  update.stock = newQty;
-                  await supabase.from('products').update(update).eq('id', item.product_id);
-                  // Variant sales are logged with that variant's own counts.
-                  await logStockMovement({
-                    productId: String(item.product_id),
-                    type: 'SALE',
-                    variantName: soldVariant?.name ?? null,
-                    before: soldVariant ? variantBefore : Number(prod.stock_quantity || 0),
-                    after: soldVariant ? soldVariant.stock : newQty,
-                    reference: formattedInvoiceNo,
-                  });
-                }
-              } catch {
-                // non-fatal
-              }
-            }
+          // Record order items in order_items table
+          const itemRows = structuredItems.map((item) => ({
+            order_id: data.id,
+            product_name: item.name,
+            name: item.name,
+            quantity: item.quantity,
+            unit: item.unit || 'piece',
+            base_price: item.base_price,
+            line_total: item.line_total,
+            item_type: item.item_type,
+            service_id: item.service_id,
+          }));
+          let { error: itemsErr } = await supabase.from('order_items').insert(itemRows);
+          if (itemsErr && isMissingColumnError(itemsErr)) {
+            // Database not updated yet (supabase_services_migration.sql): save the lines without the new columns.
+            ({ error: itemsErr } = await supabase
+              .from('order_items')
+              .insert(itemRows.map(({ item_type: _type, service_id: _service, ...row }) => row)));
           }
+          if (itemsErr) console.error('order_items insert failed:', itemsErr.message);
+
+          const stockProblem = await deductStock(String(data.id), formattedInvoiceNo, payload.items);
+          if (stockProblem) warnings.push(stockProblem);
 
           return {
             orderId: data.invoice_no || formattedInvoiceNo,
             id: data.id,
             invoiceNo: data.invoice_no || formattedInvoiceNo,
+            warning: warnings.join(' ') || undefined,
           };
         }
       } catch (err) {
-        console.warn('Supabase submitOrder failed, trying SQL fallback:', err);
+        // Never report a bill as saved when the database refused it.
+        console.error('Supabase submitOrder failed:', err);
+        throw err;
       }
     }
 
@@ -1892,6 +1941,7 @@ export const dbStore = {
                   id: String(it.id || `${a.id}-item-${idx}`),
                   advance_order_id: advId,
                   product_id: it.product_id ? String(it.product_id) : null,
+                  ...lineRef(it),
                   snapshot_name: it.name || it.product_name || it.snapshot_name || 'Item',
                   snapshot_desc: it.desc || it.snapshot_desc || null,
                   snapshot_price: Number(it.price || it.snapshot_price || 0),
@@ -1993,6 +2043,7 @@ export const dbStore = {
           id: String(it.id || `${o.id}-item-${idx}`),
           advance_order_id: advId,
           product_id: it.product_id ? String(it.product_id) : null,
+          ...lineRef(it),
           snapshot_name: it.name || it.product_name || 'Item',
           snapshot_desc: it.desc || null,
           snapshot_price: Number(it.price || it.base_price || 0),
@@ -2127,6 +2178,7 @@ export const dbStore = {
             id: String(it.id || `${ord.id}-item-${idx}`),
             advance_order_id: ord.invoice_no || String(ord.id),
             product_id: it.product_id ? String(it.product_id) : null,
+            ...lineRef(it),
             snapshot_name: it.name || it.product_name || 'Item',
             snapshot_desc: it.desc || null,
             snapshot_price: Number(it.price || it.base_price || 0),
@@ -2231,13 +2283,13 @@ export const dbStore = {
     depositSplitCash?: number;
     depositSplitGpay?: number;
     deliveryFee?: number;
-    items: {
+    items: (LineRef & {
       product_id: string | null;
       snapshot_name: string;
       snapshot_desc: string | null;
       snapshot_price: number;
       quantity: number;
-    }[];
+    })[];
   }): Promise<{ advanceOrderId: string }> {
     if (isSupabaseConfigured) {
       try {
@@ -2248,6 +2300,9 @@ export const dbStore = {
           price: i.snapshot_price,
           qty: i.quantity,
           product_id: i.product_id,
+          item_type: i.item_type === 'service' ? 'service' : 'product',
+          service_id: i.service_id || null,
+          variant_id: i.variant_id || null,
         }));
 
         // Calculate a safe expected delivery date (advance_orders has NOT NULL constraint on expected_delivery_date)
@@ -2325,16 +2380,19 @@ export const dbStore = {
             const retry = await supabase.from('orders').insert(safeAdvOrdRow);
             ordErr = retry.error;
           }
+          if (ordErr && advErr) throw new Error(ordErr.message);
           if (ordErr) {
             console.warn('Supabase orders dual-insert for advance order:', ordErr.message);
           }
         } catch (dualErr) {
+          if (advErr) throw dualErr;
           console.warn('Supabase orders dual-insert error:', dualErr);
         }
 
         return { advanceOrderId: payload.advanceOrderId };
       } catch (err) {
-        console.warn('Supabase createAdvanceOrder failed:', err);
+        console.error('Supabase createAdvanceOrder failed:', err);
+        throw err;
       }
     }
 
@@ -2565,7 +2623,7 @@ export const dbStore = {
     couponCode?: string | null;
     splitCash?: number;
     splitGpay?: number;
-  }): Promise<{ orderId: string }> {
+  }): Promise<{ orderId: string; warning?: string }> {
     // Idempotency check: if an order with this reference number or invoiceId already exists, do not duplicate
     if (isSupabaseConfigured) {
       try {
@@ -2592,6 +2650,9 @@ export const dbStore = {
       desc: it.snapshot_desc || '',
       price: Number(it.snapshot_price),
       qty: it.quantity,
+      item_type: it.item_type,
+      service_id: it.service_id,
+      variant_id: it.variant_id,
     }));
 
     const rawSubtotal = cart.reduce((acc, i) => acc + i.price * i.qty, 0);
@@ -2631,7 +2692,7 @@ export const dbStore = {
     const overallGpay = Math.round((depGpay + balGpay) * 100) / 100;
     const overallMode: PaymentMode = overallCash > 0 && overallGpay > 0 ? 'SPLIT' : overallGpay > 0 ? 'GPAY' : 'CASH';
 
-    const { orderId } = await this.submitOrder({
+    const { orderId, warning } = await this.submitOrder({
       orderId: payload.invoiceId,
       customerName: advance.customer_name,
       customerPhone: advance.customer_phone,
@@ -2717,7 +2778,7 @@ export const dbStore = {
       } catch {}
     }
 
-    return { orderId };
+    return { orderId, warning };
   },
 
   // â”€â”€ OUTSTANDING CREDITS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

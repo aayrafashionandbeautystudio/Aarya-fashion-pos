@@ -1,11 +1,11 @@
 import { isSupabaseConfigured, supabase } from '../supabase'
-import { shopToday } from '../shopDate'
-
+import { couponDiscountFor, couponProblem, type CouponRow } from '../couponRules'
 
 export type AppliedCoupon = {
   code: string
   percentage: number
   discount: number
+  minOrder: number
 }
 
 export async function validateCoupon(
@@ -20,45 +20,24 @@ export async function validateCoupon(
   }
 
   try {
-    const { data, error: dbErr } = await supabase
-      .from('coupons')
-      .select('*')
-      .eq('is_active', true)
-      .ilike('code', code)
-      .single()
+    const { data, error: dbErr } = await supabase.from('coupons').select('*').ilike('code', code)
+    if (dbErr) return { data: null, error: 'Failed to validate coupon. Try again.' }
 
-    if (dbErr || !data) return { data: null, error: 'Invalid or expired coupon code' }
+    // ilike treats "_" as "any letter", so keep only the exact code.
+    const coupon = (data as CouponRow[] | null)?.find((c) => c.code.trim().toUpperCase() === code)
+    if (!coupon) return { data: null, error: 'Invalid coupon code' }
 
-    // Valid through the whole expiry day, as shown on the coupon.
-    if (data.expiry_date && String(data.expiry_date).slice(0, 10) < shopToday()) {
-      return { data: null, error: 'This coupon has expired' }
-    }
+    const problem = couponProblem(coupon, subtotal, customerPhone)
+    if (problem) return { data: null, error: problem }
 
-    if (data.sent_only) {
-      const phone = (customerPhone || '').replace(/\D/g, '').slice(-10)
-      if (!phone) return { data: null, error: 'Enter the customer mobile number to use this coupon' }
-      const allowed: string[] = Array.isArray(data.sent_phones) ? data.sent_phones : []
-      if (!allowed.includes(phone)) {
-        return { data: null, error: 'This coupon was not sent to this mobile number' }
-      }
-    }
-
-    const usageLimit = Number(data.usage_limit || 0)
-    const usageCount = Number(data.usage_count || 0)
-    if (usageLimit > 0 && usageCount >= usageLimit) {
-      return { data: null, error: 'Coupon usage limit has been reached' }
-    }
-
-    if (data.min_order_value && subtotal < Number(data.min_order_value)) {
-      return {
-        data: null,
-        error: `Minimum order of ₹${Number(data.min_order_value).toFixed(2)} required`,
-      }
-    }
-
-    const discount = Math.round((subtotal * Number(data.percentage) / 100) * 100) / 100
+    const percentage = Number(coupon.percentage)
     return {
-      data: { code: String(data.code), percentage: Number(data.percentage), discount },
+      data: {
+        code: String(coupon.code),
+        percentage,
+        discount: couponDiscountFor(percentage, subtotal),
+        minOrder: Number(coupon.min_order_value || 0),
+      },
       error: null,
     }
   } catch {
