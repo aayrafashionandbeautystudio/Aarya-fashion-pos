@@ -56,7 +56,13 @@ export function buildCouponPdf(JsPDF: typeof import("jspdf").jsPDF, shop: Coupon
   if (logo) {
     doc.setFillColor("#5E0B2B");
     doc.circle(cx, 36, 20.5, "F");
-    doc.addImage(logo, "JPEG", cx - 14, 22, 28, 28);
+    // The logo fills the ring, as on the coupon page.
+    doc.saveGraphicsState();
+    doc.circle(cx, 36, 20.5, null);
+    doc.clip();
+    doc.discardPath();
+    doc.addImage(logo, "JPEG", cx - 20.5, 15.5, 41, 41);
+    doc.restoreGraphicsState();
     doc.setDrawColor(GOLD);
     doc.setLineWidth(0.6);
     doc.circle(cx, 36, 20.5, "S");
