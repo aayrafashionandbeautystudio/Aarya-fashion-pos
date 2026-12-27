@@ -50,23 +50,23 @@ export default function ServicesPanel({
     );
   }
 
-  const field = "w-full bg-white border border-black/10 rounded-xl py-2.5 text-xs font-semibold focus:outline-none focus:border-[#D4AF37]";
+  const field = "w-full bg-white border border-black/10 rounded-xl h-9 text-xs font-semibold focus:outline-none focus:border-[#D4AF37]";
   const caption = "block text-[9px] font-black uppercase tracking-wider text-black mb-1.5";
-  const cell = "px-3 sm:px-4 py-3.5";
-  const head = "px-3 sm:px-4 py-4 text-[11px] font-black text-black uppercase tracking-wider";
+  const cell = "px-2 sm:px-4 py-2.5";
+  const head = "px-2 sm:px-4 py-3 text-[11px] sm:whitespace-nowrap font-black text-black uppercase tracking-wider";
 
   return (
-    <div className="space-y-5">
-      <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <label className="block">
+    <div className="mx-auto w-full max-w-[700px] bg-white border border-black/10 rounded-2xl shadow-sm overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-end gap-3 p-4 border-b border-black/10">
+        <label className="block sm:w-64">
           <span className={caption}>Search Service</span>
           <div className="relative">
             <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
             <input type="text" placeholder="Service name..." className={`${field} pl-9 pr-3`} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </label>
-        <label className="block">
-          <span className={caption}>Service Category</span>
+        <label className="block sm:w-52">
+          <span className={caption}>Search Category</span>
           <select className={`${field} px-3 cursor-pointer`} value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="ALL">All Service Categories</option>
             {names.map((n) => (
@@ -75,14 +75,14 @@ export default function ServicesPanel({
           </select>
         </label>
       </div>
-      <div className="bg-white border border-black/10 rounded-2xl overflow-x-auto shadow-sm">
+      <div className="overflow-x-auto">
         <table aria-label="Services" className="w-full text-left border-collapse">
           <thead className="border-b border-black/10">
             <tr>
-              <th className={head}>Service</th>
-              <th className={head}>Category</th>
-              <th className={`${head} text-right`}>Selling Price</th>
-              <th className={`${head} text-right`}>Actions</th>
+              <th className={`${head} sm:w-[40%]`}>Service</th>
+              <th className={`${head} sm:w-[20%]`}>Category</th>
+              <th className={`${head} sm:w-[20%] text-right`}>Selling Price</th>
+              <th className={`${head} sm:w-[20%] text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-black/5">

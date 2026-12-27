@@ -137,6 +137,7 @@ export interface CashflowSummary {
 
 /**
  * `orders` = every order in scope (any status). Cancelled rows are ignored.
+ * In an analytics Product / Service view (lib/analyticsScope.ts) a mixed bill counts for its part only.
  */
 export function summarizeCashflow(orders: any[]): CashflowSummary {
   const t: CashflowSummary = {
@@ -146,7 +147,8 @@ export function summarizeCashflow(orders: any[]): CashflowSummary {
     advance: { pending: 0, pendingBills: 0, deposits: 0, depositBills: 0 },
   };
 
-  const add = (p: PaymentParts) => {
+  const add = (full: PaymentParts, f: number) => {
+    const p = { cash: full.cash * f, gpay: full.gpay * f, card: full.card * f };
     t.cash += p.cash;
     t.gpay += p.gpay;
     t.card += p.card;
@@ -161,22 +163,25 @@ export function summarizeCashflow(orders: any[]): CashflowSummary {
     }
   };
 
-  for (const o of orders) {
+  for (const row of orders) {
+    const o = row?.scopeFull ?? row;
     if (up(o?.status) === 'CANCELLED' || up(o?.status) === 'CANCELED') continue;
     const total = orderTotal(o);
+    // Uses the view's own rounded total, so money received matches its revenue to the paisa.
+    const f = o === row || total <= 0 ? 1 : orderTotal(row) / total;
     const completed = isCompletedRow(o);
 
     if (isAdvanceRow(o) && !completed) {
       // pending advance: the deposit is money received, the rest is still owed
       const paid = Math.min(total, n(o?.amount_paid ?? o?.deposit_amount ?? o?.cash_received));
       if (paid > 0) {
-        add(allocatePayment(o, paid));
-        t.advance.deposits += paid;
+        add(allocatePayment(o, paid), f);
+        t.advance.deposits += paid * f;
         t.advance.depositBills++;
       }
       const bal = r2(Math.max(0, total - paid));
       if (bal > 0) {
-        t.advance.pending += bal;
+        t.advance.pending += bal * f;
         t.advance.pendingBills++;
       }
       continue;
@@ -187,7 +192,7 @@ export function summarizeCashflow(orders: any[]): CashflowSummary {
       const paid = n(o?.amount_paid);
       const bal = r2(Math.max(0, total - paid));
       if (bal > 0) {
-        t.credit.outstanding += bal;
+        t.credit.outstanding += bal * f;
         t.credit.outstandingBills++;
       }
       continue;
@@ -195,10 +200,10 @@ export function summarizeCashflow(orders: any[]): CashflowSummary {
 
     if (completed) {
       if (isCreditRow(o)) {
-        t.credit.collected += total;
+        t.credit.collected += total * f;
         t.credit.collectedBills++;
       }
-      add(allocatePayment(o));
+      add(allocatePayment(o), f);
     }
   }
 
