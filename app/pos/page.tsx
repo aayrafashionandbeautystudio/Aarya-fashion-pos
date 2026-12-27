@@ -6590,9 +6590,9 @@ export default function POSBilling() {
               </label>
             </div>
 
-            {/* Table */}
-            <div className="bg-white border border-black/10 rounded-2xl overflow-hidden shadow-sm">
-              <div className="hidden lg:grid grid-cols-[1.2fr_1fr_1.1fr_1fr_1fr_1fr_1.9fr] gap-3 px-4 py-4 border-b border-black/10 text-[11px] font-black uppercase tracking-wider text-black">
+            {/* Table. When it is at least 982px wide the status and all action buttons share one line; below that the status sits above the buttons. */}
+            <div className="@container bg-white border border-black/10 rounded-2xl overflow-hidden shadow-sm">
+              <div className="hidden lg:grid grid-cols-[1.2fr_1fr_1.1fr_1fr_1fr_1fr_1.9fr] gap-3 @min-[860px]:grid-cols-[1.2fr_1fr_1.1fr_1fr_1fr_1fr_minmax(222px,1.9fr)] @min-[982px]:grid-cols-[minmax(96px,1.2fr)_minmax(76px,1fr)_minmax(108px,1.1fr)_minmax(108px,1fr)_minmax(108px,1fr)_minmax(110px,1fr)_minmax(295px,1.6fr)] @min-[982px]:gap-2 px-4 py-4 border-b border-black/10 text-[11px] font-black uppercase tracking-wider text-black">
                 <span>Deposit ID</span>
                 <span>Date &amp; Time</span>
                 <span>Customer Name</span>
@@ -6614,7 +6614,7 @@ export default function POSBilling() {
                     a.status === "COMPLETED" ? "bg-[#DCFCE7] text-[#166534] border-[#16A34A]/40" :
                     "bg-[#F4F4F5] text-[#52525B] border-black/10";
                   return (
-                    <div key={a.id} className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr_1.1fr_1fr_1fr_1fr_1.9fr] gap-3 px-4 py-4 border-b border-black/5 items-center text-xs hover:bg-[#FAFAF7]">
+                    <div key={a.id} className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr_1.1fr_1fr_1fr_1fr_1.9fr] gap-3 @min-[860px]:grid-cols-[1.2fr_1fr_1.1fr_1fr_1fr_1fr_minmax(222px,1.9fr)] @min-[982px]:grid-cols-[minmax(96px,1.2fr)_minmax(76px,1fr)_minmax(108px,1.1fr)_minmax(108px,1fr)_minmax(108px,1fr)_minmax(110px,1fr)_minmax(295px,1.6fr)] @min-[982px]:gap-2 px-4 py-4 border-b border-black/5 items-center text-xs hover:bg-[#FAFAF7]">
                       <div className="font-medium text-black break-all">{a.id}</div>
                       <div>
                         <p className="font-black text-black">{created.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</p>
@@ -6635,8 +6635,8 @@ export default function POSBilling() {
                           className="w-full max-w-[150px] bg-white border border-black/10 rounded-xl px-2.5 py-2 text-[11px] font-bold text-[#7A1838] focus:outline-none focus:border-shop cursor-pointer"
                         />
                       </div>
-                      <div className="flex flex-col items-start lg:items-end gap-2">
-                        <div className="flex items-center gap-2">
+                      <div className="flex flex-col items-start lg:items-end gap-2 @min-[982px]:flex-row @min-[982px]:items-center @min-[982px]:justify-end @min-[982px]:gap-1.5">
+                        <div className="flex items-center gap-2 @min-[982px]:flex-col-reverse @min-[982px]:items-end @min-[982px]:gap-0.5">
                           {a.status === "COMPLETED" && a.finalized_order_id && (
                             <span className="text-[9px] font-mono font-bold text-black/50">{a.finalized_order_id.replace(/^#/, "")}</span>
                           )}
@@ -6672,7 +6672,7 @@ export default function POSBilling() {
                               alert("Could not update the order status.");
                             }
                           }}
-                            className={`text-[10px] font-black uppercase tracking-wider border rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/30 ${a.status === "COMPLETED" ? "cursor-not-allowed appearance-none" : "cursor-pointer"} ${statusCls}`}
+                            className={`text-[10px] font-black uppercase tracking-wider @min-[982px]:tracking-normal border rounded-lg px-3 @min-[982px]:px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/30 ${a.status === "COMPLETED" ? "cursor-not-allowed appearance-none" : "cursor-pointer"} ${statusCls}`}
                           >
                             <option value="PENDING">Pending</option>
                             <option value="READY">Ready</option>
@@ -6680,7 +6680,7 @@ export default function POSBilling() {
                             <option value="CANCELLED">Cancelled</option>
                           </select>
                         </div>
-                        <div className="flex items-center gap-1.5 flex-wrap lg:justify-end">
+                        <div className="flex items-center gap-1.5 flex-wrap @min-[860px]:flex-nowrap lg:justify-end @min-[982px]:gap-1 @min-[982px]:[&>button]:h-7 @min-[982px]:[&>button]:w-7">
                         <button onClick={() => {
                           // Paid/Balance stay static: ignore the COMPLETED auto-settle override
                          const rowTotals = calculateOrderTotals({ ...a, status: a.status === "COMPLETED" ? "PENDING" : a.status, credit_status: undefined } as any);
