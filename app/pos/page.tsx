@@ -114,6 +114,7 @@ import KindTabs, { type ItemKind } from "@/app/components/KindTabs";
 import ServiceFormModal from "@/app/components/ServiceFormModal";
 import ServicesPanel from "@/app/components/ServicesPanel";
 import { couponDiscountFor } from "@/lib/couponRules";
+import { scopeOrders, scopeTotals, splitAmount, type AnalyticsScope } from "@/lib/analyticsScope";
 import Coupons from "@/app/components/Coupons";
 import OutstandingCredits from "@/app/components/OutstandingCredits";
 import LowStockAlarmModal from "@/app/components/LowStockAlarmModal";
@@ -706,10 +707,8 @@ export default function POSBilling() {
   const [analyticsSubTab, setAnalyticsSubTab] = useState<
     "revenue" | "today" | "products" | "coupons"
   >("revenue");
-  // Which revenue dashboard is shown: all bills, GST invoices only, or non-GST bills only
-  const [analyticsGstFilter, setAnalyticsGstFilter] = useState<
-    "all" | "gst" | "nongst"
-  >("all");
+  // Which sales the analytics dashboard shows: every bill, product lines only, or service lines only
+  const [analyticsScope, setAnalyticsScope] = useState<AnalyticsScope>("all");
   const [analyticsSearchPhone, setAnalyticsSearchPhone] = useState("");
   const [productSearchQuery, setProductSearchQuery] = useState("");
   const [couponSearchQuery, setCouponSearchQuery] = useState("");
@@ -833,13 +832,13 @@ export default function POSBilling() {
   // Main scroll container ref for resetting scroll to top
   const mainScrollRef = useRef<HTMLElement | null>(null);
 
-  // Whenever activeTab, analyticsSubTab, or analyticsGstFilter changes, reset scroll to top
+  // Whenever activeTab, analyticsSubTab, or analyticsScope changes, reset scroll to top
   useEffect(() => {
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [activeTab, analyticsSubTab, analyticsGstFilter]);
+  }, [activeTab, analyticsSubTab, analyticsScope]);
 
   useEffect(() => {
     const prefs = localStorage.getItem("aayra_print_prefs");
@@ -3082,10 +3081,8 @@ export default function POSBilling() {
   } = React.useMemo(() => {
     const now = new Date();
 
-    // GST dashboard scope: "all" bills, GST invoices only, or non-GST bills only.
-    const passesGst = (o: CompletedOrder) =>
-      analyticsGstFilter === "all" ||
-      (analyticsGstFilter === "gst" ? o.isGst : !o.isGst);
+    // Product / Service view: only those lines, with their part of each bill's money.
+    const scopedOrders = scopeOrders(orders, analyticsScope);
 
     const passesPeriod = (dateStr: string): boolean => {
     const orderDate = new Date(dateStr);
@@ -3132,7 +3129,7 @@ export default function POSBilling() {
     return true; // "all"
     };
 
-    const analyticsFilteredOrders = dedupeAdvance(orders.filter((o) => {
+    const analyticsFilteredOrders = dedupeAdvance(scopedOrders.filter((o) => {
       // Realized revenue and sales volume must only recognize finalized sales
       if (o.is_advance === true && o.status.toUpperCase() !== "COMPLETED") {
         return false;
@@ -3149,7 +3146,6 @@ export default function POSBilling() {
       if (String(o.status || "").toUpperCase() !== "COMPLETED") {
         return false;
       }
-      if (!passesGst(o)) return false;
       if (
         analyticsSearchPhone &&
         !o.customerPhone.includes(analyticsSearchPhone)
@@ -3196,8 +3192,7 @@ export default function POSBilling() {
     // Money received per payment mode. Split bills are divided between Cash and GPay, credit
     // counts once it is paid, and advance deposits count while the advance is still open.
     const cashflowScope = (o: any) =>
-      passesGst({ isGst: Boolean(o.isGst ?? o.is_gst) } as CompletedOrder) &&
-      (!analyticsSearchPhone || String(o.customerPhone ?? o.customer_phone ?? "").includes(analyticsSearchPhone));
+      !analyticsSearchPhone || String(o.customerPhone ?? o.customer_phone ?? "").includes(analyticsSearchPhone);
     const openAdvances = advanceOrders
       .filter((a: any) => {
         const st = String(a.status || "").toUpperCase();
@@ -3214,13 +3209,13 @@ export default function POSBilling() {
       }));
     const payTotals = summarizeCashflow(
       dedupeAdvance(
-        [
+        scopeOrders([
           ...orders.filter(
             (o: any) =>
               !(String(o.status || "").toUpperCase() !== "COMPLETED" && (o.is_advance === true || o.order_type === "ADVANCE")),
           ),
           ...openAdvances,
-        ].filter((o: any) => cashflowScope(o) && passesPeriod(o.date ?? o.created_at)),
+        ], analyticsScope).filter((o: any) => cashflowScope(o) && passesPeriod(o.date ?? o.created_at)),
         orders,
       ),
     );
@@ -3254,7 +3249,7 @@ export default function POSBilling() {
     // Trend charts count realized sales only: completed bills (so unpaid credit is excluded until
     // it is paid) with a completed advance's duplicate row removed.
     const realizedOrders = dedupeAdvance(
-      orders.filter((o) => String(o.status || "").toUpperCase() === "COMPLETED"),
+      scopedOrders.filter((o) => String(o.status || "").toUpperCase() === "COMPLETED"),
       orders,
     );
 
@@ -3277,7 +3272,6 @@ export default function POSBilling() {
     sundayOfThisWeek.setHours(23, 59, 59, 999);
 
     realizedOrders.forEach((order) => {
-      if (!passesGst(order)) return;
       if (analyticsSearchPhone) {
         const q = analyticsSearchPhone.toLowerCase();
         const matchPhone = order.customerPhone.includes(q);
@@ -3315,7 +3309,6 @@ export default function POSBilling() {
     ];
     const monthRevenue = Array(12).fill(0);
     realizedOrders.forEach((order) => {
-      if (!passesGst(order)) return;
       if (analyticsSearchPhone) {
         const q = analyticsSearchPhone.toLowerCase();
         const matchPhone = order.customerPhone.includes(q);
@@ -3334,8 +3327,8 @@ export default function POSBilling() {
     const avgMonthRevenue = totalYearRevenue / 12;
 
     // New Detailed KPI Computations based on analyticsFilteredOrders
-    const todayOrders = orders.filter((o) => {
-      if (!passesGst(o)) return false;
+    // A completed advance keeps its DEP- row next to the final invoice, so drop that row here too.
+    const todayOrders = dedupeAdvance(scopedOrders.filter((o) => {
       if (analyticsSearchPhone) {
         const q = analyticsSearchPhone.toLowerCase();
         const matchPhone = o.customerPhone.includes(q);
@@ -3350,7 +3343,7 @@ export default function POSBilling() {
         d.getMonth() === now.getMonth() &&
         d.getFullYear() === now.getFullYear()
       );
-    });
+    }), orders);
 
     const todayRevenue = todayOrders.reduce((acc, o) => acc + o.grandTotal, 0);
 
@@ -3391,9 +3384,8 @@ export default function POSBilling() {
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 5);
 
-    const monthlyRevenue = orders
+    const monthlyRevenue = scopedOrders
       .filter((o) => {
-        if (!passesGst(o)) return false;
         const d = new Date(o.date);
         return (
           d.getMonth() === now.getMonth() &&
@@ -3425,7 +3417,11 @@ export default function POSBilling() {
       Object.keys(categorySales).length > 0
         ? Object.entries(categorySales).sort((a, b) => b[1] - a[1])[0][0]
         : "None";
-    const topProduct = topItems[0]?.name || "None";
+    // The "Top Product" card: a service only counts in the Service view.
+    const topProduct =
+      Object.values(itemSales)
+        .filter((i) => i.isService === (analyticsScope === "service"))
+        .sort((a, b) => b.revenue - a.revenue)[0]?.name || "None";
     return {
       analyticsFilteredOrders,
       totalOrdersCount,
@@ -3472,7 +3468,7 @@ export default function POSBilling() {
     analyticsPeriod,
     analyticsStartDate,
     analyticsEndDate,
-    analyticsGstFilter,
+    analyticsScope,
   ]);
 
   // Products Excel: everything about the products sold in the current Analytics filters.
@@ -3484,7 +3480,7 @@ export default function POSBilling() {
   const exportProductsExcel = () => {
     const bills = analyticsFilteredOrders;
     if (bills.length === 0) {
-      alert("No sold products for the selected filters.");
+      alert(`No sold ${analyticsScope === "service" ? "services" : "products"} for the selected filters.`);
       return;
     }
     const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -3499,8 +3495,11 @@ export default function POSBilling() {
     const lines: Line[] = [];
     const billRows: XlsxCell[][] = [];
     bills.forEach((o: any) => {
-      const t = getOrderTotals(o);
-      const pay = allocatePayment(o);
+      const full = o.scopeFull ?? o;
+      const t = scopeTotals(getOrderTotals(full), o.scopeShare ?? 1, analyticsScope);
+      const fullPay = allocatePayment(full);
+      const share = (amount: number) => splitAmount(amount, o.scopeShare ?? 1, analyticsScope);
+      const pay = { cash: share(fullPay.cash), gpay: share(fullPay.gpay), card: share(fullPay.card) };
       const kind = o.is_advance || String(o.invoice_no || o.id || "").toUpperCase().startsWith("DEP-")
         ? "Advance"
         : o.is_credit || String(o.payment_mode || "").toUpperCase() === "CREDIT" ? "Credit" : "Normal";
@@ -3530,7 +3529,7 @@ export default function POSBilling() {
         r2(pay.gpay),
         r2(pay.card),
         kind === "Credit" ? "Settled" : kind === "Advance" ? "Completed" : "Paid",
-        r2((o.advance_paid_earlier as number) || 0),
+        r2(share((o.advance_paid_earlier as number) || 0)),
         o.credit_paid_at ? fmtD(o.credit_paid_at) : "",
       ]);
       (o.items || []).forEach((it: any) => {
@@ -3589,9 +3588,9 @@ export default function POSBilling() {
     ];
 
     const blob = buildXlsxMulti([
-      { sheetName: "Product Summary", headers: ["Rank", "Product", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summarize(lines.filter((l) => !l.isService)), widths: [7, 34, 11, 13, 14, 16, 9] },
-      { sheetName: "Service Summary", headers: ["Rank", "Service", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summarize(lines.filter((l) => l.isService)), widths: [7, 34, 11, 13, 14, 16, 9] },
-      { sheetName: "Product Lines", headers: ["#", "Bill No", "Date", "Customer", "Phone", "Item", "Type", "Qty", "Rate (₹)", "Line Amount (₹)", "Bill Type", "Payment Mode"], rows: lineRows, widths: [6, 22, 14, 20, 14, 30, 10, 7, 12, 16, 14, 14] },
+      ...(analyticsScope === "service" ? [] : [{ sheetName: "Product Summary", headers: ["Rank", "Product", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summarize(lines.filter((l) => !l.isService)), widths: [7, 34, 11, 13, 14, 16, 9] }]),
+      ...(analyticsScope === "product" ? [] : [{ sheetName: "Service Summary", headers: ["Rank", "Service", "Qty Sold", "No. of Bills", "Avg Rate (₹)", "Revenue (₹)", "Share"], rows: summarize(lines.filter((l) => l.isService)), widths: [7, 34, 11, 13, 14, 16, 9] }]),
+      { sheetName: analyticsScope === "service" ? "Service Lines" : "Product Lines", headers: ["#", "Bill No", "Date", "Customer", "Phone", "Item", "Type", "Qty", "Rate (₹)", "Line Amount (₹)", "Bill Type", "Payment Mode"], rows: lineRows, widths: [6, 22, 14, 20, 14, 30, 10, 7, 12, 16, 14, 14] },
       {
         sheetName: "Bills",
         headers: ["Bill No", "Date", "Customer", "Phone", "Bill Type", "Kind", "Subtotal (₹)", "Manual Discount (₹)", "Discount %", "Coupon Discount (₹)", "Coupon Code", "GST Mode", "Taxable (₹)", "GST %", "GST (₹)", "CGST (₹)", "SGST (₹)", "Delivery (₹)", "Bill Total (₹)", "Payment Mode", "Cash (₹)", "GPay (₹)", "Card (₹)", "Status", "Advance Paid Earlier (₹)", "Credit Paid On"],
@@ -3603,7 +3602,7 @@ export default function POSBilling() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `products-analytics-${analyticsPeriod}-${shopToday()}.xlsx`;
+    a.download = `${analyticsScope === "service" ? "services" : "products"}-analytics-${analyticsPeriod}-${shopToday()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -4083,62 +4082,92 @@ export default function POSBilling() {
     }
   };
 
+  // Exports the list on screen: services on the Services tab, otherwise products.
   const exportInventoryExcel = () => {
-    if (inventoryProducts.length === 0 && services.length === 0) {
-      alert("Nothing in inventory to export.");
+    const isServices = inventoryView === "products" && inventoryKind === "services";
+    if (isServices ? services.length === 0 : inventoryProducts.length === 0) {
+      alert(`No ${isServices ? "services" : "products"} in inventory to export.`);
       return;
     }
-    const r2 = (n: number) => Math.round(n * 100) / 100;
-    const statusOf = (stock: number, low: boolean) =>
-      stock <= 0 ? "Out of stock" : low ? "Low stock" : "In stock";
-
-    // One row per product; a product with sizes / colours gets a separate row for each of them.
-    const productRows: XlsxCell[][] = inventoryProducts.flatMap((p, i) => {
-      const variants: (ProductVariant | null)[] = p.variants && p.variants.length > 0 ? p.variants : [null];
-      return variants.map((v) => {
-        const price = v ? variantPrice(p, v) : Number(p.price ?? 0);
-        const cost = v ? variantCost(p, v) : Number(p.purchasePrice ?? 0);
-        const stock = Number((v ? v.stock : p.stockQuantity) ?? 0);
-        const limit = v && Number(v.lowStockAlert) > 0 ? Number(v.lowStockAlert) : stockLimitOf(p);
-        return [
-          i + 1,
-          p.name,
-          v ? v.name : "",
-          p.category || "General",
-          p.desc || "",
-          (v ? v.barcode : p.barcode) || "",
-          price,
-          cost,
-          stock,
-          limit,
-          statusOf(stock, v ? stock <= limit : isLowStock(p)),
-          r2(Math.max(0, stock) * price),
-          r2(Math.max(0, stock) * cost),
-          p.showInBilling === false ? "Hidden" : "Visible",
-        ];
-      });
-    });
-
-    const blob = buildXlsxMulti([
-      {
-        sheetName: "Products",
-        headers: ["#", "Product Name", "Size / Colour", "Category", "Description", "Barcode", "Selling Price (₹)", "Cost Price (₹)", "Stock", "Low Stock Alert", "Status", "Stock Value (₹)", "Stock Cost (₹)", "Billing Panel"],
-        rows: productRows,
-        widths: [5, 30, 18, 16, 30, 18, 17, 15, 9, 16, 14, 16, 15, 14],
-      },
-      {
-        sheetName: "Services",
-        headers: ["#", "Service Name", "Category", "Selling Price (₹)"],
-        rows: services.map((v, i) => [i + 1, v.name, v.category, v.selling_price]),
-        widths: [5, 34, 22, 17],
-      },
-    ]);
+    const blob = buildXlsxMulti(isServices ? serviceSheets() : productSheets());
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Inventory_${shopToday()}.xlsx`;
+    a.download = `${isServices ? "Services" : "Inventory"}_${shopToday()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const serviceSheets = () => [
+    {
+      sheetName: "Services",
+      headers: ["#", "Service Name", "Service Category", "Selling Price (₹)"],
+      rows: services.map((v, i): XlsxCell[] => [i + 1, v.name, v.category, v.selling_price]),
+      widths: [5, 34, 22, 17],
+    },
+  ];
+
+  // One row per product with its totals. Products with sizes / colours also get one row per size on a second sheet.
+  const productSheets = () => {
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const statusOf = (stock: number, low: boolean) =>
+      stock <= 0 ? "Out of stock" : low ? "Low stock" : "In stock";
+    const range = (values: number[]) => {
+      const [min, max] = [Math.min(...values), Math.max(...values)];
+      return min === max ? min : `${min} - ${max}`;
+    };
+
+    const productRows = inventoryProducts.map((p, i): XlsxCell[] => {
+      const variants = p.variants ?? [];
+      const stock = productStock(p);
+      const cost = variants.length
+        ? variants.reduce((n, v) => n + Math.max(0, v.stock) * variantCost(p, v), 0)
+        : Math.max(0, stock) * Number(p.purchasePrice ?? 0);
+      return [
+        i + 1,
+        p.name,
+        p.category || "General",
+        p.desc || "",
+        p.barcode || "",
+        variants.length ? range(variants.map((v) => variantPrice(p, v))) : Number(p.price ?? 0),
+        variants.length ? range(variants.map((v) => variantCost(p, v))) : Number(p.purchasePrice ?? 0),
+        stock,
+        stockLimitOf(p),
+        statusOf(stock, isLowStock(p)),
+        r2(productStockValue(p)),
+        r2(cost),
+        p.showInBilling === false ? "Hidden" : "Visible",
+      ];
+    });
+
+    const variantRows = inventoryProducts.flatMap((p) =>
+      (p.variants ?? []).map((v): XlsxCell[] => {
+        const price = variantPrice(p, v);
+        const cost = variantCost(p, v);
+        const stock = Number(v.stock ?? 0);
+        const limit = Number(v.lowStockAlert) > 0 ? Number(v.lowStockAlert) : stockLimitOf(p);
+        return [p.name, v.name, p.category || "General", v.barcode || "", price, cost, stock, limit, statusOf(stock, stock <= limit), r2(Math.max(0, stock) * price), r2(Math.max(0, stock) * cost)];
+      }),
+    );
+
+    return [
+      {
+        sheetName: "Products",
+        headers: ["#", "Product Name", "Category", "Description", "Barcode", "Selling Price (₹)", "Cost Price (₹)", "Total Stock", "Low Stock Alert", "Status", "Stock Value (₹)", "Stock Cost (₹)", "Billing Panel"],
+        rows: productRows,
+        widths: [5, 30, 16, 30, 18, 17, 15, 12, 16, 14, 16, 15, 14],
+      },
+      ...(variantRows.length
+        ? [
+            {
+              sheetName: "Sizes and Colours",
+              headers: ["Product Name", "Size / Colour", "Category", "Barcode", "Selling Price (₹)", "Cost Price (₹)", "Stock", "Low Stock Alert", "Status", "Stock Value (₹)", "Stock Cost (₹)"],
+              rows: variantRows,
+              widths: [30, 18, 16, 18, 17, 15, 9, 16, 14, 16, 15],
+            },
+          ]
+        : []),
+    ];
   };
 
   return (
@@ -7111,18 +7140,14 @@ export default function POSBilling() {
                 <div className="min-w-0">
                   <div>
                     <h2 className="text-[28px] font-black text-black tracking-tight leading-tight">
-                      {analyticsGstFilter === "gst"
-                        ? "GST Revenue"
-                        : analyticsGstFilter === "nongst"
-                          ? "Non-GST Revenue"
-                          : "Revenue Analytics"}
+                      {{ all: "Revenue Analytics", product: "Product Revenue", service: "Service Revenue" }[analyticsScope]}
                     </h2>
                     <p className="text-xs text-black/70 font-semibold mt-1">
-                      {analyticsGstFilter === "gst"
-                        ? "GST invoices only — taxable sales dashboard"
-                        : analyticsGstFilter === "nongst"
-                          ? "Non-GST bills only — retail sales dashboard"
-                          : "All bills — full store & channel insights"}
+                      {{
+                        all: "All bills — full store & channel insights",
+                        product: "Product sales only, with their share of discounts and GST on mixed bills",
+                        service: "Service sales only, with their share of discounts and GST on mixed bills",
+                      }[analyticsScope]}
                     </p>
                   </div>
                 </div>
@@ -7130,15 +7155,15 @@ export default function POSBilling() {
                   {(
                     [
                       ["all", "All Bills"],
-                      ["gst", "GST Invoices"],
-                      ["nongst", "Non-GST Bills"],
+                      ["product", "Product"],
+                      ["service", "Service"],
                     ] as const
                   ).map(([key, label]) => (
                     <button
                       key={key}
-                      onClick={() => setAnalyticsGstFilter(key)}
+                      onClick={() => setAnalyticsScope(key)}
                       className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${
-                        analyticsGstFilter === key
+                        analyticsScope === key
                           ? "bg-[#7A1838] text-white shadow-sm"
                           : "text-black hover:bg-black/5"
                       }`}
@@ -7228,7 +7253,7 @@ export default function POSBilling() {
                       : tab === "revenue"
                         ? "Revenue"
                         : tab === "products"
-                          ? "Products"
+                          ? analyticsScope === "service" ? "Services" : "Products"
                           : "Coupons";
                   return (
                     <button
@@ -7296,7 +7321,7 @@ export default function POSBilling() {
                       </div>
                     </div>
                     <div className="text-xl font-black text-[#000000] mb-1">
-                      {todayItemsSold} pcs
+                      {todayItemsSold} {analyticsScope === "service" ? "nos" : "pcs"}
                     </div>
                     <div className="text-[9px] text-[#000000] font-semibold">
                       Quantity sold today
@@ -7385,7 +7410,7 @@ export default function POSBilling() {
                                           : 0),
                                       0,
                                     )}{" "}
-                                    pcs
+                                    {analyticsScope === "service" ? "nos" : "pcs"}
                                   </td>
                                   <td className="p-3 text-xs font-black text-shop text-right">
                                     ₹{order.grandTotal.toLocaleString()}
@@ -7501,7 +7526,7 @@ export default function POSBilling() {
             {analyticsSubTab === "revenue" && (
               <>
                 {/* Profit Summary — ONLY visible when viewing All Bills */}
-                {analyticsGstFilter === "all" && (
+                {analyticsScope === "all" && (
                   <div className="space-y-3 mb-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                       {/* Card 1: Net Earnings (GST + Non-GST - Expenses) */}
@@ -7677,7 +7702,7 @@ export default function POSBilling() {
                       })}
                     </div>
                     <div className="text-[9px] text-[#000000] font-semibold">
-                      {analyticsGstFilter === "all"
+                      {analyticsScope === "all"
                         ? `GST (₹${gstRevenue.toLocaleString("en-IN")}) + Non-GST (₹${nonGstRevenue.toLocaleString("en-IN")})`
                         : "POS + manual combined"}
                     </div>
@@ -7744,11 +7769,7 @@ export default function POSBilling() {
                 </div>
 
                 <div
-                  className={`grid grid-cols-1 sm:grid-cols-2 ${
-                    analyticsGstFilter === "all"
-                      ? "lg:grid-cols-4"
-                      : "lg:grid-cols-3"
-                  } gap-4 mb-8`}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
                 >
                   {/* Row 2 */}
                   <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
@@ -7802,28 +7823,25 @@ export default function POSBilling() {
                     </div>
                   </div>
 
-                  {/* Top Product - only shown in All Bills; omitted in GST and Non-GST */}
-                  {analyticsGstFilter === "all" && (
-                    <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
-                      <div className="flex justify-between items-start mb-3">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">
-                          Top Product
-                        </span>
-                        <div className="w-6 h-6 rounded-full bg-[#EC4899]/10 flex items-center justify-center">
-                          <Trophy className="w-3 h-3 text-[#EC4899] animate-pop" />
-                        </div>
-                      </div>
-                      <div
-                        className="text-xl font-black text-[#000000] mb-1 truncate"
-                        title={topProduct}
-                      >
-                        {topProduct}
-                      </div>
-                      <div className="text-[9px] text-[#000000] font-semibold">
-                        Most sold item
+                  <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">
+                        {analyticsScope === "service" ? "Top Service" : "Top Product"}
+                      </span>
+                      <div className="w-6 h-6 rounded-full bg-[#EC4899]/10 flex items-center justify-center">
+                        <Trophy className="w-3 h-3 text-[#EC4899] animate-pop" />
                       </div>
                     </div>
-                  )}
+                    <div
+                      className="text-xl font-black text-[#000000] mb-1 truncate"
+                      title={topProduct}
+                    >
+                      {topProduct}
+                    </div>
+                    <div className="text-[9px] text-[#000000] font-semibold">
+                      Most sold item
+                    </div>
+                  </div>
                 </div>
 
                 {/* Money received by payment mode (split bills divided into Cash and GPay) */}
@@ -8151,7 +8169,7 @@ export default function POSBilling() {
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
                   <div className="flex items-center gap-3 flex-wrap">
                     <h3 className="font-black text-black text-base">
-                      Product Sales Leaderboard
+                      {analyticsScope === "service" ? "Service" : "Product"} Sales Leaderboard
                     </h3>
                     <button
                       onClick={exportProductsExcel}
@@ -8166,7 +8184,7 @@ export default function POSBilling() {
                     <Search className="w-3.5 h-3.5 text-[#000000]" />
                     <input
                       type="text"
-                      placeholder="Search product or service..."
+                      placeholder={analyticsScope === "all" ? "Search product or service..." : `Search ${analyticsScope}...`}
                       className="text-xs font-semibold bg-transparent border-none outline-none focus:ring-0 text-[#000000] placeholder:text-[#000000]/50 w-full sm:w-[180px]"
                       value={productSearchQuery}
                       onChange={(e) => setProductSearchQuery(e.target.value)}
@@ -8174,9 +8192,13 @@ export default function POSBilling() {
                   </div>
                 </div>
 
-                <SalesTable label="Product" sales={Object.values(itemSales).filter((i) => !i.isService)} search={productSearchQuery} totalRevenue={totalRevenueAmount} />
-                <h3 className="font-black text-black text-base mt-8 mb-4">Service Sales</h3>
-                <SalesTable label="Service" sales={Object.values(itemSales).filter((i) => i.isService)} search={productSearchQuery} totalRevenue={totalRevenueAmount} />
+                {analyticsScope !== "service" && (
+                  <SalesTable label="Product" sales={Object.values(itemSales).filter((i) => !i.isService)} search={productSearchQuery} totalRevenue={totalRevenueAmount} />
+                )}
+                {analyticsScope === "all" && <h3 className="font-black text-black text-base mt-8 mb-4">Service Sales</h3>}
+                {analyticsScope !== "product" && (
+                  <SalesTable label="Service" sales={Object.values(itemSales).filter((i) => i.isService)} search={productSearchQuery} totalRevenue={totalRevenueAmount} />
+                )}
               </div>
             )}
 
