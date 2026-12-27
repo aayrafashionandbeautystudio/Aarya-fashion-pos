@@ -1,7 +1,9 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { DEFAULT_SHOP_PROFILE } from "@/lib/brand";
 import { shopToday } from "@/lib/shopDate";
+import { linkPreview } from "@/lib/linkPreview";
 import CouponView, { type CouponCardData } from "./CouponView";
 
 export const dynamic = "force-dynamic";
@@ -9,13 +11,14 @@ export const dynamic = "force-dynamic";
 type Search = { [key: string]: string | string[] | undefined };
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
-async function loadShop() {
+// cache(): the page and its link preview share one read each.
+const loadShop = cache(async () => {
   let row: any = null;
   if (isSupabaseConfigured) {
     try {
       const { data } = await supabase
         .from("store_settings")
-        .select("name, phone, shop_contact, address, instagram_id, logo_url")
+        .select("name, phone, shop_contact, address, instagram_id")
         .eq("id", 1)
         .maybeSingle();
       row = data;
@@ -28,11 +31,11 @@ async function loadShop() {
     phone: row?.shop_contact || row?.phone || DEFAULT_SHOP_PROFILE.shopContact,
     address: row?.address || DEFAULT_SHOP_PROFILE.address,
     instagram: String(row?.instagram_id || DEFAULT_SHOP_PROFILE.instagramId).replace(/^@+/, ""),
-    logo: String(row?.logo_url || DEFAULT_SHOP_PROFILE.logoUrl),
+    logo: "/api/shop-logo", // its own address, so the page stays small
   };
-}
+});
 
-async function loadCoupon(code: string): Promise<CouponCardData | null> {
+const loadCoupon = cache(async (code: string): Promise<CouponCardData | null> => {
   const clean = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   if (!clean || !isSupabaseConfigured) return null;
   try {
@@ -56,17 +59,15 @@ async function loadCoupon(code: string): Promise<CouponCardData | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
   const { code } = await params;
   const [shop, coupon] = await Promise.all([loadShop(), loadCoupon(code)]);
   const title = coupon ? `${coupon.percentage}% OFF · ${shop.name}` : `Coupon · ${shop.name}`;
   return {
-    title,
-    description: coupon ? `Your exclusive coupon ${coupon.code} from ${shop.name}` : undefined,
+    ...linkPreview(title, coupon ? `Your exclusive coupon ${coupon.code} from ${shop.name}` : `Coupon from ${shop.name}`),
     robots: { index: false },
-    openGraph: { title, images: ["/icon.png"] },
   };
 }
 

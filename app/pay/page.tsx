@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { DEFAULT_SHOP_PROFILE } from "@/lib/brand";
 import { isValidUpiId } from "@/lib/upi";
+import { linkPreview } from "@/lib/linkPreview";
 import PayView from "./PayView";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ async function loadPayee() {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { shop } = await loadPayee();
-  return { title: `Pay ${shop}`, description: `Pay your bill at ${shop} by UPI`, robots: { index: false } };
+  return { ...linkPreview(`Pay ${shop}`, `Pay your bill at ${shop} by UPI`), robots: { index: false } };
 }
 
 export default async function PayPage({ searchParams }: { searchParams: Promise<Search> }) {
