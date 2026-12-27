@@ -9043,7 +9043,7 @@ export default function POSBilling() {
                   <div key={c.label} className="flex items-center justify-between rounded-2xl border border-black/10 bg-white px-4 py-4 shadow-sm">
                     <div className="min-w-0">
                       <p className="text-[10px] font-black uppercase tracking-wider text-[#7A1838]">{c.label}</p>
-                      <p className="mt-1.5 truncate text-xl font-black text-black">{c.value}</p>
+                      <p className="mt-1.5 text-base sm:truncate sm:text-xl font-black text-black">{c.value}</p>
                       <p className="text-[10px] font-semibold text-black/50">{c.sub}</p>
                     </div>
                     <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-black/5 ${c.tile}`}><c.Icon className="w-[18px] h-[18px]" /></div>
