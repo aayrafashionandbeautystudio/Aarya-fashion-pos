@@ -41,7 +41,7 @@ async function logoDataUrl(logo: string): Promise<string | null> {
       return el;
     };
     const img = await load(logo).catch(() => load("/icon.png"));
-    const size = 320;
+    const size = 480;
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -49,8 +49,8 @@ async function logoDataUrl(logo: string): Promise<string | null> {
     if (!ctx) return null;
     ctx.fillStyle = "#5E0B2B"; // sits behind a transparent logo
     ctx.fillRect(0, 0, size, size);
-    // keep the logo's own proportions
-    const ratio = size / Math.max(img.width, img.height);
+    // fill the square, keeping the logo's own proportions
+    const ratio = size / Math.min(img.width, img.height);
     const w = img.width * ratio;
     const h = img.height * ratio;
     ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
