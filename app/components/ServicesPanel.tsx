@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Pencil, Plus, Scissors, Search, Trash2 } from "lucide-react";
+import { FILTER_BAR, FILTER_CAPTION, FILTER_SEARCH, FILTER_SELECT } from "@/app/components/InventoryKindFilter";
 import type { Service, ServiceCategory } from "@/lib/types";
 
 /** Inventory -> Services: the service list. Services have no stock, so nothing here mentions it. */
@@ -34,22 +35,20 @@ export default function ServicesPanel({
   // Services keep the name of a category that was deleted later, so offer those too.
   const names = Array.from(new Set([...categories.map((c) => c.name), ...services.map((s) => s.category).filter(Boolean)]));
 
-  const field = "w-full bg-white border border-black/10 rounded-xl py-2.5 text-xs focus:outline-none focus:border-[#D4AF37]";
-  const caption = "block text-[9px] font-black uppercase tracking-wider text-black mb-1.5";
-  // Same five columns as the product filters, so the Filter dropdown keeps its place when switching.
+  // The product filter boxes, minus the stock ones. Filter keeps its place on the right when switching.
   const controls = (
-    <div className="mb-5 bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr_1fr] gap-4 lg:gap-3 xl:gap-4">
-      <label className="block lg:col-span-2">
-        <span className={caption}>Search Service</span>
+    <div className={`mb-5 ${FILTER_BAR}`}>
+      <label className="block">
+        <span className={FILTER_CAPTION}>Search Service</span>
         <div className="relative">
           <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Service name..." className={`${field} font-semibold pl-9 pr-3`} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input type="text" placeholder="Service name..." className={FILTER_SEARCH} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </label>
-      <label className="block lg:col-span-2">
-        <span className={caption}>Category</span>
-        <select className={`${field} font-bold px-3 cursor-pointer`} value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="ALL">All Service Categories</option>
+      <label className="block">
+        <span className={FILTER_CAPTION}>Category</span>
+        <select className={FILTER_SELECT} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="ALL">All Categories</option>
           {names.map((n) => (
             <option key={n} value={n}>{n}</option>
           ))}

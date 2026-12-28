@@ -110,7 +110,7 @@ import StoreSettings from "@/app/components/StoreSettings";
 import { DEFAULT_PREFS, getPrefs, PREFS_EVENT, type ShopPrefs } from "@/lib/shopPrefs";
 import CataloguePicker, { type CatalogueEntry, type CataloguePick } from "@/app/components/CataloguePicker";
 import CouponBox from "@/app/components/CouponBox";
-import InventoryKindFilter from "@/app/components/InventoryKindFilter";
+import InventoryKindFilter, { FILTER_BAR, FILTER_CAPTION, FILTER_SEARCH, FILTER_SELECT } from "@/app/components/InventoryKindFilter";
 import KindTabs, { type ItemKind } from "@/app/components/KindTabs";
 import ServiceFormModal from "@/app/components/ServiceFormModal";
 import ServicesPanel from "@/app/components/ServicesPanel";
@@ -9157,23 +9157,23 @@ export default function POSBilling() {
                   Stock alerts are on. Every product is above its alert limit.
                 </div>
               )}
-              <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr_1fr] gap-4 lg:gap-3 xl:gap-4">
+              <div className={FILTER_BAR}>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Search Product</span>
+                  <span className={FILTER_CAPTION}>Search Product</span>
                   <div className="relative">
                     <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Name, code or barcode..."
-                      className="w-full bg-white border border-black/10 rounded-xl pl-9 pr-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#D4AF37]"
+                      className={FILTER_SEARCH}
                       value={inventorySearch}
                       onChange={(e) => setInventorySearch(e.target.value)}
                     />
                   </div>
                 </label>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Category</span>
-                  <select value={inventoryCategoryFilter} onChange={(e) => setInventoryCategoryFilter(e.target.value)} className="w-full bg-white border border-black/10 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer">
+                  <span className={FILTER_CAPTION}>Category</span>
+                  <select value={inventoryCategoryFilter} onChange={(e) => setInventoryCategoryFilter(e.target.value)} className={FILTER_SELECT}>
                     <option value="ALL">All Categories</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.name}>{c.name}</option>
@@ -9181,14 +9181,14 @@ export default function POSBilling() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Stock Status</span>
+                  <span className={FILTER_CAPTION}>Stock Status</span>
                   <select
                     value={showLowStockOnly ? "LOW" : inventoryStockFilter}
                     onChange={(e) => {
                       setShowLowStockOnly(false);
                       setInventoryStockFilter(e.target.value as "ALL" | "IN" | "LOW" | "OUT");
                     }}
-                    className="w-full bg-white border border-black/10 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className={FILTER_SELECT}
                   >
                     <option value="ALL">All Stock</option>
                     <option value="IN">In Stock</option>
@@ -9197,8 +9197,8 @@ export default function POSBilling() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Shown In Billing</span>
-                  <select value={inventoryVisibilityFilter} onChange={(e) => setInventoryVisibilityFilter(e.target.value as "ALL" | "SHOWN" | "HIDDEN")} className="w-full bg-white border border-black/10 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer">
+                  <span className={FILTER_CAPTION}>Shown In Billing</span>
+                  <select value={inventoryVisibilityFilter} onChange={(e) => setInventoryVisibilityFilter(e.target.value as "ALL" | "SHOWN" | "HIDDEN")} className={FILTER_SELECT}>
                     <option value="ALL">All Products</option>
                     <option value="SHOWN">Shown in Billing</option>
                     <option value="HIDDEN">Hidden in Billing</option>
