@@ -5,9 +5,9 @@ import { Loader2, Scissors, X } from "lucide-react";
 import { saveService } from "@/app/pos/actions";
 import type { Service, ServiceCategory } from "@/lib/types";
 
-const label = "block text-[10px] font-black uppercase tracking-wider text-black mb-1.5";
+const label = "block text-[10px] font-black uppercase tracking-wider text-black mb-1";
 const input =
-  "w-full bg-white border border-black/10 focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/15 rounded-xl px-3 py-2.5 text-sm font-semibold text-black placeholder:text-black/35 focus:outline-none transition-colors";
+  "w-full bg-white border border-black/10 focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/15 rounded-lg px-3 h-9 text-[13px] font-semibold text-black placeholder:text-black/35 focus:outline-none transition-colors";
 
 export default function ServiceFormModal({
   service,
@@ -56,22 +56,22 @@ export default function ServiceFormModal({
         onSubmit={submit}
         noValidate
         aria-label={service ? "Edit Service" : "Add Service"}
-        className="bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200"
+        className="bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] w-full max-w-xs overflow-hidden animate-in zoom-in-95 duration-200"
       >
-        <div className="flex items-center justify-between p-5 border-b border-black/10">
-          <h3 className="flex items-center gap-2 text-base font-black text-black tracking-tight">
-            <Scissors className="w-5 h-5 text-shop" /> {service ? "Edit Service" : "Add Service"}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-black/10">
+          <h3 className="flex items-center gap-2 text-sm font-black text-black tracking-tight">
+            <Scissors className="w-4 h-4 text-shop" /> {service ? "Edit Service" : "Add Service"}
           </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-9 h-9 flex items-center justify-center rounded-xl border border-black/10 bg-white text-black hover:bg-[#7A1838] hover:border-[#7A1838] hover:text-white transition-colors cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded-lg border border-black/10 bg-white text-black hover:bg-[#7A1838] hover:border-[#7A1838] hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5 space-y-4">
+        <div className="p-4 space-y-3">
           <div>
             <label htmlFor="service-name" className={label}>Service Name</label>
             <input id="service-name" autoFocus className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hair styling" />
@@ -107,12 +107,12 @@ export default function ServiceFormModal({
           </div>
           {error && <p role="alert" className="text-xs font-bold text-red-600">{error}</p>}
         </div>
-        <div className="flex justify-end gap-2 px-5 pb-5">
-          <button type="button" onClick={onClose} className="rounded-xl border border-black/10 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-black hover:bg-black/5 transition-colors cursor-pointer">
+        <div className="flex justify-end gap-2 px-4 pb-4">
+          <button type="button" onClick={onClose} className="rounded-lg border border-black/10 px-3.5 h-8 text-[11px] font-black uppercase tracking-wider text-black hover:bg-black/5 transition-colors cursor-pointer">
             Cancel
           </button>
-          <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-xl bg-[#7A1838] hover:bg-[#5E0B2B] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-60">
-            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+          <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg border border-transparent bg-[#7A1838] hover:bg-[#5E0B2B] px-3.5 h-8 text-[11px] font-black uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-60">
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {service ? "Save Changes" : "Add Service"}
           </button>
         </div>

@@ -86,10 +86,13 @@ export default function CataloguePicker({
         aria-label="Catalogue"
         className="bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] w-full max-w-2xl max-h-[88vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-black/10">
-          <div>
-            <h3 className="text-base font-black text-black tracking-tight">Catalogue</h3>
-            <p className="text-[10px] font-semibold text-black/50">Tick the items, set quantities, then add them to the bill</p>
+        <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-black/10">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <h3 className="text-base font-black text-black tracking-tight">Catalogue</h3>
+              <KindTabs value={kind} onChange={switchKind} size="xs" />
+            </div>
+            <p className="mt-1 text-[10px] font-semibold text-black/50">Tick the items, set quantities, then add them to the bill</p>
           </div>
           <button
             type="button"
@@ -101,8 +104,7 @@ export default function CataloguePicker({
           </button>
         </div>
 
-        <div className="px-5 pt-4 pb-3 space-y-3 border-b border-black/5">
-          <KindTabs value={kind} onChange={switchKind} size="sm" />
+        <div className="px-5 py-3 border-b border-black/5">
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
