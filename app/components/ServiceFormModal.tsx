@@ -56,22 +56,26 @@ export default function ServiceFormModal({
         onSubmit={submit}
         noValidate
         aria-label={service ? "Edit Service" : "Add Service"}
-        className="bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] w-full max-w-xs overflow-hidden animate-in zoom-in-95 duration-200"
+        className={`bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] border border-black/10 w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200`}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-black/10">
-          <h3 className="flex items-center gap-2 text-sm font-black text-black tracking-tight">
-            <Scissors className="w-4 h-4 text-shop" /> {service ? "Edit Service" : "Add Service"}
-          </h3>
+        <div className="flex items-center justify-between p-5 border-b border-black/10">
+          <div className="flex items-center gap-2">
+            <Scissors className="w-5 h-5 text-shop" />
+            <div>
+              <h3 className="text-base font-black text-black tracking-tight">{service ? "Edit Service" : "Add Service"}</h3>
+              <p className="text-[10px] font-semibold text-black/50">Name, category and price shown in the billing catalogue</p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-7 h-7 flex items-center justify-center rounded-lg border border-black/10 bg-white text-black hover:bg-[#7A1838] hover:border-[#7A1838] hover:text-white transition-colors cursor-pointer"
+            className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl border border-black/10 bg-white text-black hover:bg-[#7A1838] hover:border-[#7A1838] hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-4 space-y-3">
+        <div className="min-h-0 overflow-y-auto p-5 space-y-4">
           <div>
             <label htmlFor="service-name" className={label}>Service Name</label>
             <input id="service-name" autoFocus className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hair styling" />
@@ -107,7 +111,7 @@ export default function ServiceFormModal({
           </div>
           {error && <p role="alert" className="text-xs font-bold text-red-600">{error}</p>}
         </div>
-        <div className="flex justify-end gap-2 px-4 pb-4">
+        <div className="flex justify-end gap-2 px-5 py-4 border-t border-black/10">
           <button type="button" onClick={onClose} className="rounded-lg border border-black/10 px-3.5 h-8 text-[11px] font-black uppercase tracking-wider text-black hover:bg-black/5 transition-colors cursor-pointer">
             Cancel
           </button>

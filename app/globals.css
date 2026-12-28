@@ -109,6 +109,19 @@ input[type="number"] {
   }
 }
 
+/* The receipt being printed is laid out here first (it has to be measured), so on screen it is
+   taken out of the page flow. Otherwise it pushes the whole site down while the print dialog is open. */
+@media screen {
+  #print-root {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
 /* ── PRINT STYLES — A4 & Thermal Invoices ─────────────────────────── */
 @media print {
   /* Strict Isolation: hide every direct child of body except #print-root */

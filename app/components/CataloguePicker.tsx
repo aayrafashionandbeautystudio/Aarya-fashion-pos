@@ -90,7 +90,7 @@ export default function CataloguePicker({
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 sm:gap-3">
               <h3 className="text-base font-black text-black tracking-tight">Catalogue</h3>
-              <KindTabs value={kind} onChange={switchKind} size="xs" />
+              <KindTabs value={kind} onChange={switchKind} />
             </div>
             <p className="mt-1 text-[10px] font-semibold text-black/50">Tick the items, set quantities, then add them to the bill</p>
           </div>
