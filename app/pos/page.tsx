@@ -112,7 +112,7 @@ import CataloguePicker, { type CatalogueEntry, type CataloguePick } from "@/app/
 import CouponBox from "@/app/components/CouponBox";
 import InventoryKindFilter, { FILTER_BAR, FILTER_CAPTION, FILTER_SEARCH, FILTER_SELECT } from "@/app/components/InventoryKindFilter";
 import KindTabs, { type ItemKind } from "@/app/components/KindTabs";
-import ServiceFormModal, { INVENTORY_MODAL_SIZE } from "@/app/components/ServiceFormModal";
+import ServiceFormModal from "@/app/components/ServiceFormModal";
 import ServicesPanel from "@/app/components/ServicesPanel";
 import { couponDiscountFor } from "@/lib/couponRules";
 import { scopeOrders, scopeTotals, splitAmount, type AnalyticsScope } from "@/lib/analyticsScope";
@@ -4169,7 +4169,7 @@ export default function POSBilling() {
       {/* Category Management Modal */}
       {showCategoryModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className={`bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] border border-black/10 ${INVENTORY_MODAL_SIZE} overflow-hidden transform animate-in zoom-in-95 duration-200`}>
+          <div className="bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.3)] border border-black/10 w-full max-w-md overflow-hidden transform animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between p-5 border-b border-black/10">
               <div className="flex items-center gap-2">
                 <Tag className="w-5 h-5 text-shop" />
@@ -4195,7 +4195,7 @@ export default function POSBilling() {
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col gap-4 p-5">
+            <div className="p-5 space-y-4">
               <div className="flex">
                 <KindTabs value={categoryKind} onChange={openCategoryManager} />
               </div>
@@ -4231,7 +4231,7 @@ export default function POSBilling() {
               </div>
 
               {/* Category list */}
-              <div className="border border-black/10 rounded-lg divide-y divide-black/5 flex-1 min-h-0 overflow-y-auto">
+              <div className="border border-black/10 rounded-lg divide-y divide-black/5 max-h-[320px] overflow-y-auto">
                 {managedCategories.length === 0 ? (
                   <div className="p-6 text-center text-xs font-semibold text-black/50">
                     {categoryKind === "services" && servicesProblem ? servicesProblem : `No ${categoryKind === "services" ? "service" : "product"} categories yet. Add your first one above.`}
