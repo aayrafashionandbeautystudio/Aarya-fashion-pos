@@ -110,6 +110,7 @@ import StoreSettings from "@/app/components/StoreSettings";
 import { DEFAULT_PREFS, getPrefs, PREFS_EVENT, type ShopPrefs } from "@/lib/shopPrefs";
 import CataloguePicker, { type CatalogueEntry, type CataloguePick } from "@/app/components/CataloguePicker";
 import CouponBox from "@/app/components/CouponBox";
+import InventoryKindFilter from "@/app/components/InventoryKindFilter";
 import KindTabs, { type ItemKind } from "@/app/components/KindTabs";
 import ServiceFormModal from "@/app/components/ServiceFormModal";
 import ServicesPanel from "@/app/components/ServicesPanel";
@@ -4715,29 +4716,27 @@ export default function POSBilling() {
               <History className="w-5 h-5 shrink-0" />
               Order History
             </button>
-            {role === "admin" && (
-              <button
-                onClick={() => {
-                  setActiveTab("outstanding_credits");
-                  setCompletedBillData(null);
-                  if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
-                  window.scrollTo({ top: 0, behavior: "instant" });
-                }}
-                className={`w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer relative ${
-                  activeTab === "outstanding_credits"
-                    ? "bg-white text-[#8A6A1E] shadow-md"
-                    : "text-white/90 hover:bg-white/20 hover:text-white"
-                }`}
-              >
-                <CreditCard className="w-5 h-5 shrink-0" />
-                Outstanding Credits
-                {outstandingCreditCount > 0 && (
-                  <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-[10px] font-black flex items-center justify-center bg-white text-shop shadow-xs">
-                    {outstandingCreditCount}
-                  </span>
-                )}
-              </button>
-            )}
+            <button
+              onClick={() => {
+                setActiveTab("outstanding_credits");
+                setCompletedBillData(null);
+                if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+                window.scrollTo({ top: 0, behavior: "instant" });
+              }}
+              className={`w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-bold text-left text-xs uppercase tracking-wider transition-colors cursor-pointer relative ${
+                activeTab === "outstanding_credits"
+                  ? "bg-white text-[#8A6A1E] shadow-md"
+                  : "text-white/90 hover:bg-white/20 hover:text-white"
+              }`}
+            >
+              <CreditCard className="w-5 h-5 shrink-0" />
+              Outstanding Credits
+              {outstandingCreditCount > 0 && (
+                <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-[10px] font-black flex items-center justify-center bg-white text-shop shadow-xs">
+                  {outstandingCreditCount}
+                </span>
+              )}
+            </button>
             {role === "admin" && (
               <button
                 onClick={() => {
@@ -4760,6 +4759,7 @@ export default function POSBilling() {
               <button
                 onClick={() => {
                   setActiveTab("inventory");
+                  setInventoryKind("products");
                   setCompletedBillData(null);
                   if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
                   window.scrollTo({ top: 0, behavior: "instant" });
@@ -9092,14 +9092,12 @@ export default function POSBilling() {
 
         {role === "admin" && activeTab === "inventory" && inventoryView === "products" && (
           <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 pr-2 animate-in fade-in duration-300">
-            <div className="mb-5">
-              <KindTabs value={inventoryKind} onChange={setInventoryKind} />
-            </div>
             {inventoryKind === "services" ? (
               <ServicesPanel
                 services={services}
                 categories={serviceCategories}
                 problem={servicesProblem}
+                filter={<InventoryKindFilter value={inventoryKind} onChange={setInventoryKind} />}
                 onAdd={() => setServiceForm(null)}
                 onEdit={setServiceForm}
                 onDelete={handleDeleteService}
@@ -9159,7 +9157,7 @@ export default function POSBilling() {
                   Stock alerts are on. Every product is above its alert limit.
                 </div>
               )}
-              <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr_1fr] gap-4 lg:gap-3 xl:gap-4">
                 <label className="block">
                   <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Search Product</span>
                   <div className="relative">
@@ -9206,6 +9204,7 @@ export default function POSBilling() {
                     <option value="HIDDEN">Hidden in Billing</option>
                   </select>
                 </label>
+                <InventoryKindFilter value={inventoryKind} onChange={setInventoryKind} />
               </div>
             </div>
 
@@ -9824,7 +9823,7 @@ export default function POSBilling() {
         )}
 
         {/* OUTSTANDING CREDITS TAB */}
-        {role === "admin" && activeTab === "outstanding_credits" && (
+        {activeTab === "outstanding_credits" && (
           <div className="max-w-7xl mx-auto w-full pb-8">
             <OutstandingCredits
               orders={orders as any}
@@ -9848,7 +9847,7 @@ export default function POSBilling() {
                 }
               }}
               onPrintInvoice={(invId) => setPrintModalData({ id: invId, type: "invoice" })}
-              onDeleteOrder={(orderId) => void handleDeleteOrder(orderId)}
+              onDeleteOrder={role === "admin" ? (orderId) => void handleDeleteOrder(orderId) : undefined}
               onOrdersUpdated={async () => {
                 await fetchData();
               }}

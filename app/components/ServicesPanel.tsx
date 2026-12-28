@@ -9,6 +9,7 @@ export default function ServicesPanel({
   services,
   categories,
   problem,
+  filter,
   onAdd,
   onEdit,
   onDelete,
@@ -17,6 +18,8 @@ export default function ServicesPanel({
   categories: ServiceCategory[];
   /** Shown instead of the list when it could not be loaded. */
   problem: string | null;
+  /** The Products / Services dropdown. Always shown, so there is a way back to products. */
+  filter: React.ReactNode;
   onAdd: () => void;
   onEdit: (service: Service) => void;
   onDelete: (service: Service) => void;
@@ -31,12 +34,44 @@ export default function ServicesPanel({
   // Services keep the name of a category that was deleted later, so offer those too.
   const names = Array.from(new Set([...categories.map((c) => c.name), ...services.map((s) => s.category).filter(Boolean)]));
 
+  const field = "w-full bg-white border border-black/10 rounded-xl py-2.5 text-xs focus:outline-none focus:border-[#D4AF37]";
+  const caption = "block text-[9px] font-black uppercase tracking-wider text-black mb-1.5";
+  // Same five columns as the product filters, so the Filter dropdown keeps its place when switching.
+  const controls = (
+    <div className="mb-5 bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr_1fr] gap-4 lg:gap-3 xl:gap-4">
+      <label className="block lg:col-span-2">
+        <span className={caption}>Search Service</span>
+        <div className="relative">
+          <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input type="text" placeholder="Service name..." className={`${field} font-semibold pl-9 pr-3`} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </label>
+      <label className="block lg:col-span-2">
+        <span className={caption}>Category</span>
+        <select className={`${field} font-bold px-3 cursor-pointer`} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="ALL">All Service Categories</option>
+          {names.map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      {filter}
+    </div>
+  );
+
   if (problem) {
-    return <div role="alert" className="rounded-2xl border border-[#F59E0B]/40 bg-[#FEF3C7] p-5 text-sm font-bold text-amber-900">{problem}</div>;
+    return (
+      <>
+        {controls}
+        <div role="alert" className="rounded-2xl border border-[#F59E0B]/40 bg-[#FEF3C7] p-5 text-sm font-bold text-amber-900">{problem}</div>
+      </>
+    );
   }
 
   if (services.length === 0) {
     return (
+      <>
+      {controls}
       <div className="bg-white border border-black/10 rounded-2xl p-12 text-center shadow-sm">
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#F6E3B4] via-[#D4AF37] to-[#A88426] flex items-center justify-center mx-auto mb-4 text-black">
           <Scissors className="w-7 h-7" />
@@ -47,34 +82,17 @@ export default function ServicesPanel({
           <Plus className="w-3.5 h-3.5" /> Add First Service
         </button>
       </div>
+      </>
     );
   }
 
-  const field = "w-full bg-white border border-black/10 rounded-xl h-9 text-xs font-semibold focus:outline-none focus:border-[#D4AF37]";
-  const caption = "block text-[9px] font-black uppercase tracking-wider text-black mb-1.5";
   const cell = "px-2 sm:px-4 py-2.5";
   const head = "px-2 sm:px-4 py-3 text-[11px] sm:whitespace-nowrap font-black text-black uppercase tracking-wider";
 
   return (
+    <>
+    {controls}
     <div className="w-full bg-white border border-black/10 rounded-2xl shadow-sm overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-end gap-3 p-4 border-b border-black/10">
-        <label className="block sm:w-64">
-          <span className={caption}>Search Service</span>
-          <div className="relative">
-            <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input type="text" placeholder="Service name..." className={`${field} pl-9 pr-3`} value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
-        </label>
-        <label className="block sm:w-52">
-          <span className={caption}>Search Category</span>
-          <select className={`${field} px-3 cursor-pointer`} value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="ALL">All Service Categories</option>
-            {names.map((n) => (
-              <option key={n} value={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-      </div>
       <div className="overflow-x-auto">
         <table aria-label="Services" className="w-full text-left border-collapse">
           <thead className="border-b border-black/10">
@@ -116,5 +134,6 @@ export default function ServicesPanel({
         </table>
       </div>
     </div>
+    </>
   );
 }
