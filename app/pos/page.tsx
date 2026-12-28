@@ -110,7 +110,7 @@ import StoreSettings from "@/app/components/StoreSettings";
 import { DEFAULT_PREFS, getPrefs, PREFS_EVENT, type ShopPrefs } from "@/lib/shopPrefs";
 import CataloguePicker, { type CatalogueEntry, type CataloguePick } from "@/app/components/CataloguePicker";
 import CouponBox from "@/app/components/CouponBox";
-import InventoryKindFilter from "@/app/components/InventoryKindFilter";
+import InventoryKindFilter, { FILTER_BAR, FILTER_CAPTION, FILTER_SEARCH, FILTER_SELECT } from "@/app/components/InventoryKindFilter";
 import KindTabs, { type ItemKind } from "@/app/components/KindTabs";
 import ServiceFormModal from "@/app/components/ServiceFormModal";
 import ServicesPanel from "@/app/components/ServicesPanel";
@@ -8988,15 +8988,13 @@ export default function POSBilling() {
           const toolPlain = "border-black/10 bg-white text-black hover:border-[#7A1838] hover:text-[#7A1838]";
           const toolSolid = "border-[#7A1838] bg-[#7A1838] text-white hover:bg-[#5E0B2B] hover:border-[#5E0B2B]";
           const toolIcon = "w-3.5 h-3.5 @min-[850px]:hidden @min-[1010px]:block";
-          const showingServices = inventoryView === "products" && inventoryKind === "services";
           const stockable = inventoryProducts.filter((p) => p.itemType !== "service");
           const units = stockable.reduce((n, p) => n + Math.max(0, productStock(p)), 0);
           const value = stockable.reduce((n, p) => n + productStockValue(p), 0);
-          const cards = showingServices ? [
-            { label: "Services", value: String(services.length), sub: "Active services", Icon: Scissors, tile: "bg-[#D4AF37]/15 text-[#8A6A1E]" },
-            { label: "Service Categories", value: String(serviceCategories.length), sub: "Separate from product categories", Icon: Tag, tile: "bg-[#DBEAFE] text-[#2563EB]" },
-          ] : [
-            { label: "Products", value: String(inventoryProducts.length), sub: `${categories.length} categories`, Icon: Boxes, tile: "bg-[#D4AF37]/15 text-[#8A6A1E]" },
+          // Always the same five boxes: the Filter dropdown only changes the table below.
+          const cards = [
+            { label: "Product", value: String(inventoryProducts.length), sub: `${categories.length} categories`, Icon: Boxes, tile: "bg-[#D4AF37]/15 text-[#8A6A1E]" },
+            { label: "Service", value: servicesProblem ? "—" : String(services.length), sub: "Active services", Icon: Scissors, tile: "bg-[#7A1838]/10 text-[#7A1838]" },
             { label: "Units In Stock", value: units.toLocaleString("en-IN"), sub: "Across all products", Icon: Package, tile: "bg-[#DBEAFE] text-[#2563EB]" },
             { label: "Stock Value", value: `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`, sub: "At selling price", Icon: IndianRupee, tile: "bg-[#DCFCE7] text-[#16A34A]" },
             { label: "Need Restock", value: String(lowStockProducts.length), sub: outOfStockCount > 0 ? `${outOfStockCount} out of stock` : "Low or out of stock", Icon: AlertTriangle, tile: "bg-[#FEE2E2] text-[#DC2626]" },
@@ -9060,15 +9058,15 @@ export default function POSBilling() {
                   </button>
                 </div>
               </div>
-              <div className={`grid grid-cols-2 gap-4 ${showingServices ? "" : "lg:grid-cols-4"}`}>
+              <div data-testid="inventory-summary" className="grid grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-3 xl:gap-4">
                 {cards.map((c) => (
-                  <div key={c.label} className="flex items-center justify-between rounded-2xl border border-black/10 bg-white px-4 py-4 shadow-sm">
+                  <div key={c.label} className="flex items-center justify-between gap-2 rounded-2xl border border-black/10 bg-white px-4 lg:px-3 xl:px-4 py-4 shadow-sm last:col-span-2 lg:last:col-span-1">
                     <div className="min-w-0">
                       <p className="text-[10px] font-black uppercase tracking-wider text-[#7A1838]">{c.label}</p>
-                      <p className="mt-1.5 text-base sm:truncate sm:text-xl font-black text-black">{c.value}</p>
+                      <p className="mt-1.5 text-base sm:truncate sm:text-xl lg:text-base min-[1300px]:text-lg min-[1360px]:text-xl font-black text-black">{c.value}</p>
                       <p className="text-[10px] font-semibold text-black/50">{c.sub}</p>
                     </div>
-                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-black/5 ${c.tile}`}><c.Icon className="w-[18px] h-[18px]" /></div>
+                    <div className={`flex h-10 w-10 lg:hidden xl:flex xl:h-9 xl:w-9 min-[1360px]:h-10 min-[1360px]:w-10 shrink-0 items-center justify-center rounded-lg border border-black/5 ${c.tile}`}><c.Icon className="w-[18px] h-[18px]" /></div>
                   </div>
                 ))}
               </div>
@@ -9092,19 +9090,7 @@ export default function POSBilling() {
 
         {role === "admin" && activeTab === "inventory" && inventoryView === "products" && (
           <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 pr-2 animate-in fade-in duration-300">
-            {inventoryKind === "services" ? (
-              <ServicesPanel
-                services={services}
-                categories={serviceCategories}
-                problem={servicesProblem}
-                filter={<InventoryKindFilter value={inventoryKind} onChange={setInventoryKind} />}
-                onAdd={() => setServiceForm(null)}
-                onEdit={setServiceForm}
-                onDelete={handleDeleteService}
-              />
-            ) : (
-            <>
-            <div className="flex flex-col gap-4 mb-5">
+            <div className="mb-4">
               {!shopPrefs.lowStockAlarm ? (
                 <div className="flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-semibold text-black/60">
                   <Bell className="w-4 h-4 text-gray-400" />
@@ -9135,10 +9121,13 @@ export default function POSBilling() {
                     </div>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => setShowLowStockOnly((v) => !v)}
+                        onClick={() => {
+                          setInventoryKind("products");
+                          setShowLowStockOnly((v) => inventoryKind === "services" || !v);
+                        }}
                         className="text-[10px] font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-[#7A1838] text-white hover:bg-[#5E0B2B] hover:text-white transition-colors cursor-pointer"
                       >
-                        {showLowStockOnly ? "Show all products" : "Show low stock only"}
+                        {showLowStockOnly && inventoryKind === "products" ? "Show all products" : "Show low stock only"}
                       </button>
                       {alarmDismissed && (
                         <button
@@ -9157,23 +9146,37 @@ export default function POSBilling() {
                   Stock alerts are on. Every product is above its alert limit.
                 </div>
               )}
-              <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr_1fr] gap-4 lg:gap-3 xl:gap-4">
+            </div>
+            {inventoryKind === "services" ? (
+              <ServicesPanel
+                services={services}
+                categories={serviceCategories}
+                problem={servicesProblem}
+                filter={<InventoryKindFilter value={inventoryKind} onChange={setInventoryKind} />}
+                onAdd={() => setServiceForm(null)}
+                onEdit={setServiceForm}
+                onDelete={handleDeleteService}
+              />
+            ) : (
+            <>
+            <div className="flex flex-col gap-4 mb-5">
+              <div className={FILTER_BAR}>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Search Product</span>
+                  <span className={FILTER_CAPTION}>Search Product</span>
                   <div className="relative">
                     <Search className="w-4 h-4 text-black/50 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Name, code or barcode..."
-                      className="w-full bg-white border border-black/10 rounded-xl pl-9 pr-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#D4AF37]"
+                      className={FILTER_SEARCH}
                       value={inventorySearch}
                       onChange={(e) => setInventorySearch(e.target.value)}
                     />
                   </div>
                 </label>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Category</span>
-                  <select value={inventoryCategoryFilter} onChange={(e) => setInventoryCategoryFilter(e.target.value)} className="w-full bg-white border border-black/10 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer">
+                  <span className={FILTER_CAPTION}>Category</span>
+                  <select value={inventoryCategoryFilter} onChange={(e) => setInventoryCategoryFilter(e.target.value)} className={FILTER_SELECT}>
                     <option value="ALL">All Categories</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.name}>{c.name}</option>
@@ -9181,14 +9184,14 @@ export default function POSBilling() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Stock Status</span>
+                  <span className={FILTER_CAPTION}>Stock Status</span>
                   <select
                     value={showLowStockOnly ? "LOW" : inventoryStockFilter}
                     onChange={(e) => {
                       setShowLowStockOnly(false);
                       setInventoryStockFilter(e.target.value as "ALL" | "IN" | "LOW" | "OUT");
                     }}
-                    className="w-full bg-white border border-black/10 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                    className={FILTER_SELECT}
                   >
                     <option value="ALL">All Stock</option>
                     <option value="IN">In Stock</option>
@@ -9197,8 +9200,8 @@ export default function POSBilling() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-black mb-1.5">Shown In Billing</span>
-                  <select value={inventoryVisibilityFilter} onChange={(e) => setInventoryVisibilityFilter(e.target.value as "ALL" | "SHOWN" | "HIDDEN")} className="w-full bg-white border border-black/10 rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none focus:border-[#D4AF37] cursor-pointer">
+                  <span className={FILTER_CAPTION}>Shown In Billing</span>
+                  <select value={inventoryVisibilityFilter} onChange={(e) => setInventoryVisibilityFilter(e.target.value as "ALL" | "SHOWN" | "HIDDEN")} className={FILTER_SELECT}>
                     <option value="ALL">All Products</option>
                     <option value="SHOWN">Shown in Billing</option>
                     <option value="HIDDEN">Hidden in Billing</option>
