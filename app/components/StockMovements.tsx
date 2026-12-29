@@ -6,15 +6,6 @@ import { PackagePlus, ShoppingCart, AlertCircle, TrendingUp, TrendingDown, Refre
 import { fetchStockMovements, type StockMovementRow } from '@/app/pos/actions';
 import { shopToday } from '@/lib/shopDate';
 
-export type SnapshotProduct = {
-  name: string;
-  sku?: string;
-  category?: string;
-  stock: number;
-  alertAt?: number;
-  price?: number;
-};
-
 type MoveType = 'OPENING' | 'RESTOCK' | 'SALE' | 'RETURN' | 'DAMAGE' | 'CORRECTION' | 'EDIT';
 type Range = 'all' | 'today' | 'week' | 'month' | 'custom';
 
@@ -82,7 +73,7 @@ const downloadCsv = (filename: string, header: string[], rows: unknown[][]) => {
 
 const today = shopToday;
 
-export default function StockMovements({ products = [] }: { products?: SnapshotProduct[] }) {
+export default function StockMovements() {
   const [rows, setRows] = useState<StockMovementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<Range>('all');
@@ -149,13 +140,6 @@ export default function StockMovements({ products = [] }: { products?: SnapshotP
       visible.map(r => [fmtDateTime(r.created_at), r.product_name, TYPE_META[r.type].label, r.adjustment, r.old_quantity, r.new_quantity, r.reference_id, r.note]),
     );
 
-  const exportSnapshot = () =>
-    downloadCsv(
-      `stock-snapshot-${today()}.csv`,
-      ['Product', 'SKU', 'Category', 'Stock', 'Low Stock Alert', 'Status'],
-      products.map(p => [p.name, p.sku, p.category, p.stock, p.alertAt, p.stock <= 0 ? 'Out of stock' : p.alertAt !== undefined && p.stock <= p.alertAt ? 'Low stock' : 'In stock']),
-    );
-
   const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
   const cards = [
@@ -176,33 +160,29 @@ export default function StockMovements({ products = [] }: { products?: SnapshotP
 
       {/* RANGE + EXPORTS */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1 max-sm:w-full">
           {([['all', 'All Time'], ['today', 'Today'], ['week', 'This Week'], ['month', 'This Month']] as [Range, string][]).map(([k, label]) => (
             <button key={k} onClick={() => setRange(k)}
-              className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-colors ${range === k ? 'bg-[#7A1838] text-white shadow-sm' : 'text-black hover:bg-white'}`}>
+              className={`rounded-lg px-3 py-1.5 max-sm:grow text-[11px] font-bold uppercase tracking-wider transition-colors ${range === k ? 'bg-[#7A1838] text-white shadow-sm' : 'text-black hover:bg-white'}`}>
               {label}
             </button>
           ))}
           <button onClick={() => setRange('custom')}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-colors ${range === 'custom' ? 'bg-[#7A1838] text-white shadow-sm' : 'text-black hover:bg-white'}`}>
+            className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 max-sm:grow text-[11px] font-bold uppercase tracking-wider transition-colors ${range === 'custom' ? 'bg-[#7A1838] text-white shadow-sm' : 'text-black hover:bg-white'}`}>
             <Calendar size={13} /> Custom Range
           </button>
           {range === 'custom' && (
-            <span className="flex items-center gap-1.5 px-1">
+            <span className="flex items-center gap-1.5 px-1 max-sm:w-full max-sm:justify-center max-sm:py-1.5">
               <DateParts value={from} onChange={(v: string) => setFrom(v)} />
               <span className="text-xs text-gray-500">to</span>
               <DateParts value={to} onChange={(v: string) => setTo(v)} />
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
           <button onClick={() => void load()} disabled={loading} title="Refresh"
             className="rounded-lg border border-gray-200 bg-white p-2 text-black hover:bg-gray-50 disabled:opacity-50">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button onClick={exportSnapshot}
-            className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700 hover:bg-emerald-100">
-            <Download size={14} /> Stock Snapshot CSV
           </button>
           <button onClick={exportMovements}
             className="flex items-center gap-1.5 rounded-lg bg-[#7A1838] px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-white hover:brightness-95">
@@ -214,7 +194,7 @@ export default function StockMovements({ products = [] }: { products?: SnapshotP
       {/* STAT CARDS */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(c => (
-          <div key={c.label} className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white px-5 py-5 shadow-sm">
+          <div key={c.label} className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white px-5 py-5 max-sm:px-4 max-sm:py-3 shadow-sm">
             <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${c.box}`}>
               <c.Icon size={20} />
             </span>
@@ -232,14 +212,14 @@ export default function StockMovements({ products = [] }: { products?: SnapshotP
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-gray-50/60 px-4 py-3">
           <h3 className="text-sm font-black uppercase tracking-wider text-black">Movement Audit Ledger ({visible.length})</h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            <div className="relative max-sm:w-full">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search product, bill no. or note..."
-                className="w-64 max-w-full rounded-lg border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs font-semibold outline-none focus:border-[#D4AF37]" />
+                className="w-64 max-w-full max-sm:w-full rounded-lg border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs font-semibold outline-none focus:border-[#D4AF37]" />
             </div>
             <select value={typeFilter} onChange={e => setTypeFilter(e.target.value as 'ALL' | MoveType)}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold outline-none focus:border-[#D4AF37]">
+              className="rounded-lg border border-gray-200 bg-white px-3 py-2 max-sm:w-full text-xs font-bold outline-none focus:border-[#D4AF37]">
               <option value="ALL">All Types</option>
               {(Object.keys(TYPE_META) as MoveType[]).map(t => <option key={t} value={t}>{TYPE_META[t].label}</option>)}
             </select>
@@ -264,7 +244,7 @@ export default function StockMovements({ products = [] }: { products?: SnapshotP
                   <td className="whitespace-nowrap px-4 py-3 font-medium text-gray-700">{fmtDateTime(r.created_at)}</td>
                   <td className="px-4 py-3 font-bold text-black">{r.product_name}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${TYPE_META[r.type].cls}`}>
+                    <span className={`whitespace-nowrap rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${TYPE_META[r.type].cls}`}>
                       {TYPE_META[r.type].label}
                     </span>
                   </td>

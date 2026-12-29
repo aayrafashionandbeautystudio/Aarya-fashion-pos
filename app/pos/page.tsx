@@ -8967,10 +8967,12 @@ export default function POSBilling() {
         )}
 
         {role === "admin" && activeTab === "inventory" && (() => {
-          const toolBtn = "inline-flex h-10 grow @min-[850px]:grow-0 shrink-0 justify-center whitespace-nowrap items-center gap-1.5 rounded-xl border-2 px-2.5 @min-[1120px]:px-3.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer";
+          // Phones: two rows of three small buttons. Export keeps its own width, the others share what is left.
+          const toolBase = "inline-flex h-9 @min-[480px]:h-10 shrink-0 justify-center whitespace-nowrap items-center gap-1 @min-[390px]:gap-1.5 rounded-xl border-2 px-1.5 @min-[390px]:px-2.5 @min-[1120px]:px-3.5 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer";
+          const toolBtn = `${toolBase} grow @min-[480px]:grow-0`;
           const toolPlain = "border-black/10 bg-white text-black hover:border-[#7A1838] hover:text-[#7A1838]";
           const toolSolid = "border-[#7A1838] bg-[#7A1838] text-white hover:bg-[#5E0B2B] hover:border-[#5E0B2B]";
-          const toolIcon = "w-3.5 h-3.5 @min-[850px]:hidden @min-[1010px]:block";
+          const toolIcon = "w-3.5 h-3.5 shrink-0 @max-[325px]:hidden @min-[850px]:hidden @min-[1010px]:block";
           const stockable = inventoryProducts.filter((p) => p.itemType !== "service");
           const units = stockable.reduce((n, p) => n + Math.max(0, productStock(p)), 0);
           const value = stockable.reduce((n, p) => n + productStockValue(p), 0);
@@ -8983,7 +8985,7 @@ export default function POSBilling() {
             { label: "Need Restock", value: String(lowStockProducts.length), sub: outOfStockCount > 0 ? `${outOfStockCount} out of stock` : "Low or out of stock", Icon: AlertTriangle, tile: "bg-[#FEE2E2] text-[#DC2626]" },
           ];
           return (
-            <div className="max-w-[1400px] mx-auto w-full pr-2 mb-5 space-y-4 animate-in fade-in duration-300">
+            <div className="max-w-[1400px] mx-auto w-full sm:pr-2 mb-5 space-y-4 animate-in fade-in duration-300">
               <div>
                 <h2 className="text-[28px] font-black text-black tracking-tight leading-tight">Inventory</h2>
                 <p className="text-xs text-black/70 font-semibold mt-1">Products, services, stock levels and categories in one place.</p>
@@ -9031,25 +9033,25 @@ export default function POSBilling() {
                     }}
                     className={`${toolBtn} ${toolSolid}`}
                   >
-                    <Plus className={toolIcon} /> Add Product
+                    <Plus className={`${toolIcon} @max-[350px]:hidden`} /> Add Product
                   </button>
                   <button onClick={() => setServiceForm(null)} className={`${toolBtn} ${toolSolid}`}>
-                    <Plus className={toolIcon} /> Add Service
+                    <Plus className={`${toolIcon} @max-[350px]:hidden`} /> Add Service
                   </button>
-                  <button onClick={exportInventoryExcel} className={`${toolBtn} border-[#7A1838] bg-white text-[#7A1838] hover:bg-[#7A1838]/10`}>
+                  <button onClick={exportInventoryExcel} className={`${toolBase} border-[#7A1838] bg-white text-[#7A1838] hover:bg-[#7A1838]/10`}>
                     <Download className={toolIcon} /> Export Excel
                   </button>
                 </div>
               </div>
-              <div data-testid="inventory-summary" className="grid grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-3 xl:gap-4">
+              <div data-testid="inventory-summary" className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4 lg:gap-3 xl:gap-4">
                 {cards.map((c) => (
-                  <div key={c.label} className="flex items-center justify-between gap-2 rounded-2xl border border-black/10 bg-white px-4 lg:px-3 xl:px-4 py-4 shadow-sm last:col-span-2 lg:last:col-span-1">
+                  <div key={c.label} className="flex items-center justify-between gap-2 rounded-2xl border border-black/10 bg-white px-3 sm:px-4 lg:px-3 xl:px-4 py-4 shadow-sm last:col-span-2 lg:last:col-span-1">
                     <div className="min-w-0">
                       <p className="text-[10px] font-black uppercase tracking-wider text-[#7A1838]">{c.label}</p>
                       <p className="mt-1.5 text-base sm:truncate sm:text-xl lg:text-base min-[1300px]:text-lg min-[1360px]:text-xl font-black text-black">{c.value}</p>
                       <p className="text-[10px] font-semibold text-black/50">{c.sub}</p>
                     </div>
-                    <div className={`flex h-10 w-10 lg:hidden xl:flex xl:h-9 xl:w-9 min-[1360px]:h-10 min-[1360px]:w-10 shrink-0 items-center justify-center rounded-lg border border-black/5 ${c.tile}`}><c.Icon className="w-[18px] h-[18px]" /></div>
+                    <div className={`flex h-8 w-8 max-[359px]:hidden sm:h-10 sm:w-10 lg:hidden xl:flex xl:h-9 xl:w-9 min-[1360px]:h-10 min-[1360px]:w-10 shrink-0 items-center justify-center rounded-lg border border-black/5 ${c.tile}`}><c.Icon className="w-[18px] h-[18px]" /></div>
                   </div>
                 ))}
               </div>
@@ -9058,21 +9060,13 @@ export default function POSBilling() {
         })()}
 
         {role === "admin" && activeTab === "inventory" && inventoryView === "movements" && (
-          <div className="flex-1 max-w-[1400px] mx-auto w-full pb-8 pr-2">
-            <StockMovements
-              products={catalog.filter((p) => p.itemType !== "service").map((p) => ({
-                name: p.name,
-                sku: p.sku,
-                category: p.category,
-                stock: Number(p.stockQuantity ?? 0),
-                alertAt: p.lowStockAlert,
-              }))}
-            />
+          <div className="flex-1 max-w-[1400px] mx-auto w-full pb-8 sm:pr-2">
+            <StockMovements />
           </div>
         )}
 
         {role === "admin" && activeTab === "inventory" && inventoryView === "products" && (
-          <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 pr-2 animate-in fade-in duration-300">
+          <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 sm:pr-2 animate-in fade-in duration-300">
             <div className="mb-4">
               {!shopPrefs.lowStockAlarm ? (
                 <div className="flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-semibold text-black/60">
